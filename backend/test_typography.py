@@ -41,3 +41,19 @@ class TypographyTests(unittest.TestCase):
             ImageDraw.Draw(image).text((20,20),'ScreenWeave studio',fill='#172e30',font=ImageFont.truetype(str(path),28))
             result=text_style(np.asarray(image),{'x':15,'y':15,'width':400,'height':60,'text':'ScreenWeave studio'})
             self.assertEqual(result['font_family'],family)
+
+class WebFontTests(unittest.TestCase):
+    def test_large_web_font_family_and_weight(self):
+        from PIL import Image, ImageDraw, ImageFont
+        import numpy as np
+        from app.typography import FONT_DIR, text_style
+        for family, slug, weight in (('Poppins', 'poppins', 600), ('Montserrat', 'montserrat', 700), ('Inter', 'inter', 400)):
+            with self.subTest(family=family):
+                image = Image.new('RGB', (700, 120), 'white')
+                font = ImageFont.truetype(str(FONT_DIR / slug / f'{weight}.woff'), 40)
+                ImageDraw.Draw(image).text((20, 30), 'Weekly summary report', font=font, fill='#111827')
+                x0, y0, x1, y1 = ImageDraw.Draw(image).textbbox((20, 30), 'Weekly summary report', font=font)
+                style = text_style(np.asarray(image), {'x': x0 - 2, 'y': y0 - 2, 'width': x1 - x0 + 4, 'height': y1 - y0 + 4, 'text': 'Weekly summary report'})
+                self.assertEqual((style['font_family'], style['font_weight']), (family, weight))
+                self.assertAlmostEqual(style['font_size'], 40, delta=2)
+

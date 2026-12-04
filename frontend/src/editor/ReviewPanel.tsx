@@ -1,5 +1,5 @@
 import {useEffect, useState} from 'react';
-import type {Element, Layout} from '../ElementEditor';
+import type {Element, Layout} from '../types';
 import {layerName, needsReview, similarTo, TYPE_LABELS} from './model';
 
 const CHOICES: [string, string][] = [

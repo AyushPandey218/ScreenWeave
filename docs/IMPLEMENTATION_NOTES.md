@@ -66,8 +66,8 @@ See [the implementation plan](docs/PLAN.md) for decisions and acceptance criteri
 ## Local feasibility benchmark
 
 ```sh
-pip install -r backend/requirements-benchmark.txt
-python backend/benchmark.py
+pip install -r backend/feasibility/requirements-benchmark.txt
+python backend/feasibility/benchmark.py
 ```
 
 Results and synthetic input/detection images are written to `reports/baseline/`.
@@ -91,7 +91,7 @@ Both packages provide the same `cv2` module and should not be installed together
 
 ```sh
 pip install -r backend/requirements-ocr.txt
-python backend/benchmark_ocr.py
+python backend/feasibility/benchmark_ocr.py
 ```
 
 On Linux supply an available TrueType font with `--font /path/to/font.ttf`.
@@ -171,7 +171,7 @@ pip install -r requirements-ocr.txt
 uvicorn app.main:app --reload
 ```
 
-`GET /health` reports service status. `GET /capabilities` explicitly lists the currently available features. Configure `ALLOWED_ORIGINS` as a comma-separated list of exact frontend origins before deployment.
+`GET /health` reports service status. Configure `ALLOWED_ORIGINS` as a comma-separated list of exact frontend origins before deployment.
 
 `POST /reconstruct` accepts raw PNG/JPEG bytes (not multipart), validates the
 5 MiB/4-megapixel limits, and returns layout, HTML, CSS, and base64 ZIP exports.
@@ -205,13 +205,13 @@ setup. Render now uses `backend/Dockerfile` to include OpenCV's Linux libraries.
 Docker is not installed locally. The initial hosted Docker service was verified; this update also installs Liberation fonts for typography estimation.
 `frontend/vercel.json` specifies the Vite build/output configuration.
 
-Run `python backend/benchmark_service.py` to measure an isolated real HTTP server
+Run `python backend/feasibility/benchmark_service.py` to measure an isolated real HTTP server
 including OCR, geometry detection, and both ZIP exports. It writes
 `reports/service-benchmark.json`; measurements cover the Windows process tree
 (including the server behind the virtualenv launcher). They are not Render
-hardware measurements. OCR's internal image is now capped at a 960px long side
-to reduce peak memory; returned geometry still uses source-image coordinates.
-Small text in large images may lose accuracy at this resolution.
+hardware measurements. OCR now reads large screenshots at full resolution (up to 2000 px wide) in overlapping
+strips of about one megapixel, keeping peak memory near the earlier 960 px cap
+(see docs/evaluation/ACCURACY.md); returned geometry uses source-image coordinates.
 
 ### Compare and complete a draft
 
@@ -240,13 +240,13 @@ editor preferences are not included. Backup and import work without the API;
 rendering a restored project still requires the backend.
 
 Align the selected element to canvas edges or centers using the Properties
-buttons. Enable **Snap to 8 px grid** for drag/resize snapping. Arrow keys on a
+buttons. Arrow keys on a
 focused canvas element move by one pixel; Shift+arrow moves by ten pixels.
-Alignment, snapping, and nudges participate in undo/redo. Containers still move
+Alignment and nudges participate in undo/redo. Containers still move
 independently of their children.
 
 frontend/test-backup.cjs covers backup/import, invalid files, alignment, nudges,
-snapping, undo, and mobile layout using local servers and Playwright.
+undo, and mobile layout using local servers and Playwright.
 
 ### Selective reconstruction and Tailwind export
 
@@ -304,3 +304,16 @@ frontend/test-quality.cjs for the workspace controls and visual reports.
 Backend diagnostics are available at /dashboard (the API root redirects there). The public dashboard shows process uptime, memory, aggregate request timings and failures, and OCR package availability. Metrics reset on restart; refresh is manual. It never displays uploaded screenshots or private logs.
 
 The editor uses the full viewport with internal panel scrolling. The website navigation is hidden while editing; use Back to Projects to leave. On small screens, layers and properties start collapsed and open over the canvas.
+
+### Cleanup (December 2026)
+
+The early feasibility scripts moved to `backend/feasibility/`. The upload check
+in `app/baseline.py` no longer runs contour detection on every request; the
+archived geometry benchmark keeps its own copy. Removed features: the unused
+`GET /capabilities` endpoint, snap to an 8 px grid (it pulled elements away from
+their real positions), the stacked-mobile export and its preview (layouts saved
+with it still load; the flag is ignored), the quality check's percentage and
+4 × 4 grid summary (the red overlay and warnings remain), "Reconstruct again" in
+the examples gallery, and per-project known limits in the editor (now on the
+Help page). Unused CSS from the previous editor was deleted.
+

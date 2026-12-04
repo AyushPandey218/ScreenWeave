@@ -1,6 +1,5 @@
 import {useCallback, useEffect, useMemo, useRef, useState, type PointerEvent} from 'react';
 import {examples} from './examples';
-import ResponsivePreview from './ResponsivePreview';
 import ImageTextExtraction from './ImageTextExtraction';
 import ExportMenu from './ExportMenu';
 import QualityCheck from './QualityCheck';
@@ -9,7 +8,7 @@ import {mergeRegion} from './region';
 import {downloadBackup} from './projectBackup';
 import {prepareImage} from './InsertTools';
 import {notify} from './Notifications';
-import type {Element, Layout} from './ElementEditor';
+import type {Element, Layout} from './types';
 import {apiRequest, navigate, saveProject, type Project, type Result} from './projects';
 import LayerTree from './editor/LayerTree';
 import {PositionTab, StyleTab} from './editor/Inspector';
@@ -21,7 +20,7 @@ type Mode = 'design' | 'review' | 'code';
 type Tab = 'style' | 'position' | 'checks';
 type Gesture = {element: Element; x: number; y: number; resize: boolean};
 
-const PREVIEW_CSP = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; form-action 'none'">`;
+const PREVIEW_CSP = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src data:; form-action 'none'">`;
 const MAX_ELEMENTS = 500;
 
 function Icon({d, label}: {d: string; label?: string}) {
@@ -54,7 +53,6 @@ export default function Editor({project}: {project: Project}) {
   const [zoom, setZoom] = useState<number | null>(null), [size, setSize] = useState({width: 800, height: 600});
   const [compare, setCompare] = useState(false), [compareMode, setCompareMode] = useState<'slider' | 'overlay'>('slider'), [opacity, setOpacity] = useState(50);
   const [heatmap, setHeatmap] = useState<string | null>(null), [showHeatmap, setShowHeatmap] = useState(true);
-  const [snap, setSnap] = useState(false);
   const [motion, setMotion] = useState<Element | null>(null);
   const [skipped, setSkipped] = useState<Set<string>>(() => new Set());
   const [artboard, setArtboard] = useState<HTMLDivElement | null>(null);
@@ -97,16 +95,34 @@ export default function Editor({project}: {project: Project}) {
   }, [draft, retry]);
 
   // Autosave, batched so dragging or typing does not write to IndexedDB on every change.
+  // Pending changes are written at least every 2 s, and immediately when the page is hidden,
+  // closed or left, so a quick reload never loses the last edits.
+  const unsaved = useRef<Layout | null>(null), lastSave = useRef(0), alive = useRef(true);
+  const persist = useCallback(() => {
+    const layout = unsaved.current;
+    if (!layout) return;
+    unsaved.current = null;
+    lastSave.current = Date.now();
+    saveChain.current = saveChain.current.catch(() => {}).then(async () => { await saveProject({...project, layout, updatedAt: Date.now()}); });
+    saveChain.current
+      .then(() => { if (alive.current && !unsaved.current) { setSaved(true); setSaveError(''); } })
+      .catch(() => { if (alive.current) setSaveError('Autosave failed. Keep this page open and export your work.'); });
+  }, [project]);
   useEffect(() => {
-    let active = true;
+    unsaved.current = draft;
     setSaved(false);
-    const timer = setTimeout(() => {
-      saveChain.current = saveChain.current.catch(() => {}).then(async () => { await saveProject({...project, layout: draft, updatedAt: Date.now()}); });
-      saveChain.current.then(() => { if (active) { setSaved(true); setSaveError(''); } })
-        .catch(() => { if (active) setSaveError('Autosave failed. Keep this page open and export your work.'); });
-    }, 600);
-    return () => { active = false; clearTimeout(timer); };
-  }, [draft, project]);
+    if (Date.now() - lastSave.current > 2000) { persist(); return; }
+    const timer = setTimeout(persist, 400);
+    return () => clearTimeout(timer);
+  }, [draft, persist]);
+  useEffect(() => {
+    alive.current = true;
+    const flush = () => persist();
+    const hidden = () => { if (document.visibilityState === 'hidden') persist(); };
+    window.addEventListener('pagehide', flush);
+    document.addEventListener('visibilitychange', hidden);
+    return () => { window.removeEventListener('pagehide', flush); document.removeEventListener('visibilitychange', hidden); persist(); alive.current = false; };
+  }, [persist]);
 
   const commit = useCallback((next: Layout) => {
     version.current++;
@@ -264,7 +280,7 @@ export default function Editor({project}: {project: Project}) {
     const g = gesture.current;
     if (!g) return;
     const dx = Math.round((e.clientX - g.x) / scale), dy = Math.round((e.clientY - g.y) / scale);
-    const fit = (n: number, min = 0) => Math.max(min, Math.min(10000, snap ? Math.round(n / 8) * 8 : n));
+    const fit = (n: number, min = 0) => Math.max(min, Math.min(10000, n));
     setMotion({
       ...g.element,
       x: g.resize ? g.element.x : fit(g.element.x + dx), y: g.resize ? g.element.y : fit(g.element.y + dy),
@@ -388,7 +404,6 @@ export default function Editor({project}: {project: Project}) {
             </label>
           </>}
           {heatmap && <label className="sw-check"><input type="checkbox" checked={showHeatmap} onChange={e => setShowHeatmap(e.target.checked)}/>Highlight differences</label>}
-          <label className="sw-check"><input type="checkbox" checked={snap} onChange={e => setSnap(e.target.checked)}/>Snap to 8 px</label>
           <span className="sw-status" role="status"><span className={'sw-dot' + (pending || exporting ? ' busy' : error ? ' bad' : '')}/>{exporting ? 'Preparing export…' : pending ? 'Updating preview…' : error ? 'Preview unavailable' : 'Preview up to date'}</span>
           <span className="sw-dim">{draft.viewport.width} × {draft.viewport.height}</span>
           <div className="sw-zoom">
@@ -410,16 +425,9 @@ export default function Editor({project}: {project: Project}) {
             {tab === 'checks' ? <div className="sw-tab-body">
               <QualityCheck source={project.source} result={result} layout={draft} disabled={pending || !!error} onHeatmap={value => { setHeatmap(value); setShowHeatmap(true); }}/>
               <div className="sw-card">
-                <strong>Responsive export</strong>
-                <label className="sw-check"><input type="checkbox" checked={draft.responsive ?? false} onChange={e => commit({...draft, responsive: e.target.checked})}/>Stack groups on mobile</label>
-                <p className="sw-muted">At 640 px and below, detected groups stack vertically and their content scales with them.</p>
-                {draft.responsive && result && !pending && <ResponsivePreview result={result}/>}
-              </div>
-              <div className="sw-card">
                 <strong>Needs a check</strong>
                 {reviewQueue.length ? <><p className="sw-muted">{reviewQueue.length} {reviewQueue.length === 1 ? 'layer was' : 'layers were'} detected with low confidence.</p><button onClick={() => setMode('review')}>Start review</button></> : <p className="sw-muted">Nothing flagged.</p>}
               </div>
-              {draft.limitations.length > 0 && <details className="sw-card"><summary>Known limits</summary><ul>{draft.limitations.map(l => <li key={l}>{l}</li>)}</ul></details>}
             </div> : !chosen ? <div className="sw-tab-body sw-empty">
               <strong>Nothing selected</strong>
               <p className="sw-muted">Click a part of the page or a layer to edit it. Use the tools on the left to add new layers.</p>

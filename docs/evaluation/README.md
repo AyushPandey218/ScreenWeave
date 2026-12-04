@@ -1,6 +1,6 @@
 # Exploratory reconstruction evaluation
 
-This is a development comparison, **not a trained-model accuracy claim**.
+This is a development comparison, **not a trained-model accuracy claim**. For element detection and naming scores, see [ACCURACY.md](ACCURACY.md).
 
 ## Setup
 

@@ -11,7 +11,7 @@ from pathlib import Path
 import psutil
 from PIL import Image, ImageDraw, ImageFont
 
-OUT = Path(__file__).resolve().parents[1] / "reports" / "ocr"
+OUT = Path(__file__).resolve().parents[2] / "reports" / "ocr"
 
 
 def distance(a, b):

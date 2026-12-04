@@ -1,4 +1,4 @@
-import type { Layout } from './ElementEditor';
+import type { Layout } from './types';
 export type Project = { exampleId?: string; id: string; name: string; source: string; layout: Layout; original: Layout; updatedAt: number };
 export type Result = { layout: Layout; html: string; css: string; exports: { html?: string; react?: string; tailwind?: string } };
 async function transact<T>(mode: IDBTransactionMode, run: (s: IDBObjectStore) => IDBRequest<T>): Promise<T> {

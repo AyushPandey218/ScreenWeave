@@ -3,6 +3,8 @@ import json
 from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZipFile
 
+from app.fonts import google_fonts_link
+
 
 def write_react_project(layout: dict, css: str, output: Path, tailwind: bool = False) -> None:
     files = {
@@ -14,7 +16,7 @@ def write_react_project(layout: dict, css: str, output: Path, tailwind: bool = F
             "engines": {"node": "^20.19.0 || >=22.12.0"},
         }, indent=2),
         "tsconfig.json": json.dumps({"compilerOptions": {"target": "ES2022", "lib": ["ES2022", "DOM", "DOM.Iterable"], "module": "ESNext", "moduleResolution": "Bundler", "jsx": "react-jsx", "strict": True, "skipLibCheck": True, "resolveJsonModule": True, "allowSyntheticDefaultImports": True, "noEmit": True}, "include": ["src"]}, indent=2),
-        "index.html": '<!doctype html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>ScreenWeave export</title></head><body><div id="root"></div><script type="module" src="/src/main.tsx"></script></body></html>',
+        "index.html": '<!doctype html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>ScreenWeave export</title>' + google_fonts_link(layout) + '</head><body><div id="root"></div><script type="module" src="/src/main.tsx"></script></body></html>',
         "src/main.tsx": 'import { StrictMode } from "react";\nimport { createRoot } from "react-dom/client";\nimport App from "./App";\nimport "./styles.css";\ncreateRoot(document.getElementById("root")!).render(<StrictMode><App /></StrictMode>);\n',
         "src/App.tsx": '''import layout from "./layout.json";
 

@@ -20,11 +20,6 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
  assert.equal(Number(await p.getByLabel('Y position',{exact:true}).inputValue()),10);
  await p.getByRole('button',{name:'Undo',exact:true}).click();await ready();
  assert.equal(Number(await p.getByLabel('Y position',{exact:true}).inputValue()),0);
- await p.getByRole('checkbox',{name:'Snap to 8 px',exact:true}).check();
- const hit=await p.getByRole('button',{name:'Select text Portable project',exact:true}).boundingBox();
- await p.mouse.move(hit.x+hit.width/2,hit.y+hit.height/2);await p.mouse.down();await p.mouse.move(hit.x+hit.width/2+19,hit.y+hit.height/2+26,{steps:5});await p.mouse.up();await ready();
- assert.equal(Number(await p.getByLabel('X position',{exact:true}).inputValue())%8,0);
- assert.equal(Number(await p.getByLabel('Y position',{exact:true}).inputValue())%8,0);
  await p.getByRole('button',{name:'Export ↓',exact:true}).click();const event=p.waitForEvent('download');await p.getByRole('button',{name:'↓ Project backup',exact:true}).click();
  const backupFile=path.resolve('reports/roundtrip.screenweave.json');await(await event).saveAs(backupFile);
  const backup=JSON.parse(fs.readFileSync(backupFile,'utf8'));
@@ -43,5 +38,5 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
  const malformed=structuredClone(backup);malformed.project.layout.elements[0].width=-1;
  await p.locator('input[aria-label="Project backup to import"]').setInputFiles({name:'invalid-layout.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(malformed))});
  await p.getByRole('alert').filter({hasText:'Invalid element dimensions'}).waitFor();assert.equal(await p.locator('.project-card').count(),2);
- assert.deepEqual(errors,[]);console.log('PASS: backup round trip, import copy, malformed imports, alignment, keyboard nudges, snap, undo, mobile.');
+ assert.deepEqual(errors,[]);console.log('PASS: backup round trip, import copy, malformed imports, alignment, keyboard nudges, undo, mobile.');
 }finally{await browser.close();}})().catch(e=>{console.error(e);process.exit(1)});

@@ -62,3 +62,26 @@ are supported. Project history is local, without accounts or cloud storage.
 Still deferred: direct code editing, trained UI detection, responsive layout
 inference, cloud sync, and multiple reconstructed screens within one project.
 The earlier deferred drag-and-drop item is now implemented.
+
+## Next steps (December 2026)
+
+Measured with [the accuracy set](evaluation/ACCURACY.md) before and after each change.
+
+Accuracy
+1. Automatic measurement set: labelled synthetic pages and a scorer. *(done)*
+2. Read small text on large screenshots (tiled or higher-resolution OCR). *(done)*
+3. Merge OCR lines into paragraphs with a measured line height. *(done)*
+4. Detect faint cards, shadow-only cards and divider lines. *(done)*
+5. Match more fonts and weights. *(done)*
+6. Smarter naming rules: contrast, borders, placeholder colour, icons, repetition. *(done)*
+7. Render, compare and auto-correct each element against the screenshot. *(done: metric-based placement, measured by rendering)*
+
+Code output
+1. Semantic HTML (headings, nav, lists).
+2. Vue, Svelte and Next.js exports.
+3. Open in StackBlitz.
+4. Dark mode version.
+
+Editor
+- Right-click a layer to detect it again.
+- Short first-time tour.

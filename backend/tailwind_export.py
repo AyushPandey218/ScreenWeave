@@ -1,6 +1,8 @@
 """Static Tailwind utility classes so Vite can discover every generated style."""
 import json
 
+from app.fonts import css_stack
+
 
 def apply_tailwind(layout, files):
     def px(value):
@@ -8,7 +10,8 @@ def apply_tailwind(layout, files):
 
     classes = {}
     for e in layout["elements"]:
-        font = {'sans-serif':'Arial,sans-serif', 'serif':"'Times_New_Roman',serif", 'monospace':"'Courier_New',monospace"}.get(e.get('font_family'), 'Arial,sans-serif')
+        # Tailwind arbitrary values use underscores for spaces and single quotes inside classes.
+        font = css_stack(e.get('font_family')).replace('"', "'").replace(' ', '_')
         rules = ["absolute", f"left-[{px(e['x'])}]", f"top-[{px(e['y'])}]",
                  f"w-[{px(e['width'])}]", f"h-[{px(e['height'])}]"]
         if e["type"] == "text":

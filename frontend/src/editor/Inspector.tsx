@@ -1,5 +1,8 @@
 import type {ReactNode} from 'react';
-import type {Element, Layout} from '../ElementEditor';
+import {FONT_FAMILIES, FONT_WEIGHTS, type Element, type FontFamily, type FontWeight, type Layout} from '../types';
+
+const WEIGHT_NAMES: Record<number, string> = {400: 'Regular', 500: 'Medium', 600: 'Semibold', 700: 'Bold'};
+const FAMILY_NAMES: Record<string, string> = {'sans-serif': 'Sans serif (Arial)', serif: 'Serif (Times)', monospace: 'Monospace (Courier)'};
 import {descendants, palette, similarTo, TYPE_LABELS} from './model';
 
 type Props = {
@@ -63,13 +66,13 @@ export function StyleTab({layout, element: e, onChange, onApplyToSimilar, onRety
       <div className="sw-grid">
         <NumberField label="Font size" min={1} max={500} value={e.font_size ?? (e.type === 'text' ? Math.round(e.height * .95) : e.type === 'input' ? 16 : 20)} onChange={n => onChange({font_size: n})}/>
         <label className="sw-field">Weight
-          <select aria-label="Font weight" value={e.font_weight ?? 400} onChange={ev => onChange({font_weight: Number(ev.target.value) as 400 | 700})}>
-            <option value="400">Regular</option><option value="700">Bold</option>
+          <select aria-label="Font weight" value={e.font_weight ?? 400} onChange={ev => onChange({font_weight: Number(ev.target.value) as FontWeight})}>
+            {FONT_WEIGHTS.map(w => <option key={w} value={w}>{WEIGHT_NAMES[w]}</option>)}
           </select>
         </label>
         <label className="sw-field">Font
-          <select aria-label="Font family" value={e.font_family ?? 'sans-serif'} onChange={ev => onChange({font_family: ev.target.value as 'sans-serif' | 'serif' | 'monospace'})}>
-            <option value="sans-serif">Sans serif</option><option value="serif">Serif</option><option value="monospace">Monospace</option>
+          <select aria-label="Font family" value={e.font_family ?? 'sans-serif'} onChange={ev => onChange({font_family: ev.target.value as FontFamily})}>
+            {FONT_FAMILIES.map(f => <option key={f} value={f}>{FAMILY_NAMES[f] ?? f}</option>)}
           </select>
         </label>
         {hasText && <NumberField label="Line height" min={.5} max={3} step={.1} value={e.line_height ?? (e.type === 'button' ? 1.2 : 1)} onChange={n => onChange({line_height: n})}/>}

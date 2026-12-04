@@ -5,7 +5,7 @@ import numpy as np
 from PIL import Image
 from rapidocr_onnxruntime import RapidOCR
 from .baseline import inspect_image
-from .ocr import get_engine
+from .ocr import get_engine, read_text
 from .media import image_source, LARGE_SOURCE_LIMIT
 from .typography import text_style
 
@@ -14,8 +14,7 @@ def extract_text(payload):
     inspect_image(payload)
     rgb=np.asarray(Image.open(io.BytesIO(payload)).convert('RGB'))
     h,w=rgb.shape[:2]
-    engine=get_engine(RapidOCR)
-    found,_=engine(payload,use_cls=False)
+    found=read_text(get_engine(RapidOCR),rgb)
     mask=np.zeros((h,w),np.uint8)
     texts=[]
     for polygon,value,confidence in found or []:

@@ -1,4 +1,4 @@
-import type {Element, Layout} from '../ElementEditor';
+import type {Element, Layout} from '../types';
 
 /** Elements the detector was unsure about are queued in Review mode. */
 export const REVIEW_THRESHOLD = 0.7;

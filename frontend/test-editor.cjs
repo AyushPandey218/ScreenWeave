@@ -13,7 +13,7 @@ fs.mkdirSync('reports',{recursive:true});
   await p.screenshot({path:'reports/redesign-home.png',fullPage:true});
   await p.getByRole('link',{name:'Explore examples →'}).click();
   await p.getByRole('heading',{name:/Start with a little/}).waitFor();
-  await p.getByRole('link',{name:'Reconstruct again'}).first().click();
+  await p.goto('http://127.0.0.1:5173/new?example=rounded',{waitUntil:'domcontentloaded'});
   await p.locator('.upload-preview').waitFor();
   await p.getByLabel('Project name',{exact:true}).fill('Editor regression');
   await p.getByRole('button',{name:'Create project →',exact:true}).click();

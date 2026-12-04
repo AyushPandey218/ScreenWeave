@@ -1,4 +1,4 @@
-import type {Element} from './ElementEditor';
+import type {Element} from './types';
 
 /** Read a PNG/JPEG the user picked and shrink it until it fits the layout's image size limit. */
 export async function prepareImage(file: File): Promise<Partial<Element>> {

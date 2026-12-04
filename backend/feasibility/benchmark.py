@@ -1,4 +1,5 @@
-"""Run from the repository root: python backend/benchmark.py."""
+"""Early geometry feasibility benchmark (archived). Run from the repository root:
+python backend/feasibility/benchmark.py"""
 
 import io
 import json
@@ -11,9 +12,29 @@ from pathlib import Path
 import psutil
 from PIL import Image, ImageDraw
 
-from app.baseline import inspect_image
+import cv2
+import numpy as np
 
-OUT = Path(__file__).resolve().parents[1] / "reports" / "baseline"
+import sys
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from app.baseline import inspect_image as validate_image  # noqa: E402
+
+
+def inspect_image(payload: bytes) -> dict:
+    """The original contour-only baseline, kept here so this benchmark stays reproducible."""
+    validate_image(payload)
+    rgb = np.asarray(Image.open(io.BytesIO(payload)).convert("RGB"))
+    edges = cv2.Canny(cv2.cvtColor(rgb, cv2.COLOR_RGB2GRAY), 60, 150)
+    contours, _ = cv2.findContours(edges, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+    regions = []
+    for contour in contours:
+        x, y, width, height = cv2.boundingRect(contour)
+        if width >= 40 and height >= 20:
+            regions.append({"x": x, "y": y, "width": width, "height": height})
+    return {"width": rgb.shape[1], "height": rgb.shape[0],
+            "regions": sorted(regions, key=lambda box: (box["y"], box["x"]))}
+
+OUT = Path(__file__).resolve().parents[2] / "reports" / "baseline"
 OUT.mkdir(parents=True, exist_ok=True)
 process = psutil.Process()
 samples = []

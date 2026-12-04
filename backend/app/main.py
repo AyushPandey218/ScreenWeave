@@ -73,16 +73,6 @@ def health() -> dict:
     return {"status": "ok", "service": "screenweave-api"}
 
 
-@app.get("/capabilities")
-def capabilities() -> dict:
-    return {
-        "stage": "experimental-reconstruction",
-        "reconstruction_available": True,
-        "available_exports": ["html-css", "react-typescript", "react-tailwind"],
-        "max_upload_bytes": MAX_BYTES,
-    }
-
-
 def validated(layout: dict) -> dict:
     """Return a layout exactly as /render would accept it, so the first edit never fails."""
     return Layout.model_validate(layout).model_dump(exclude_none=True)

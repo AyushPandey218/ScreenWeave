@@ -11,7 +11,7 @@ from pathlib import Path
 import psutil
 from PIL import Image
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 (ROOT / 'reports').mkdir(exist_ok=True)
 samples = []
 stop = threading.Event()

@@ -47,11 +47,11 @@
   <tr>
     <td width="50%" valign="top">
       <h3>🧩 Reconstruct</h3>
-      Finds text, buttons, inputs, containers and photo regions, and estimates colours, corner radii, font size and one of three font families. Textured areas are kept as image crops.
+      Finds text, buttons, inputs, containers and photo regions, and estimates colours, corner radii, font size, weight and font family (system fonts plus six popular web fonts). Textured areas are kept as image crops.
     </td>
     <td width="50%" valign="top">
       <h3>✏️ Refine</h3>
-      Drag, resize, align and edit every layer, with undo/redo, snapping and arrow-key nudging. Add missing elements or re-run detection on just one region.
+      Drag, resize, align and edit every layer, with undo/redo and arrow-key nudging. Review mode walks you through the layers the detector was unsure about. Add missing elements or re-run detection on just one region.
     </td>
   </tr>
   <tr>
@@ -109,7 +109,6 @@ flowchart LR
 | **Find the shapes** | OpenCV edges and contours are fitted as rounded rectangles or ellipses; photos and textured areas become image crops. |
 | **Name the parts** | Heuristics decide what each box is: a container holds other boxes, a box with one centred label is a button, and so on. |
 | **Edit** | Everything lands in a versioned layout JSON that the editor changes; `/render` turns it back into all three exports. |
-| **Responsive (optional)** | **Stack groups on mobile** stacks inferred groups below 640 px in every export. It doesn't recover the original site's own rules. |
 
 ## 📏 Measured results
 

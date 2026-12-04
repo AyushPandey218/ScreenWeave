@@ -1,5 +1,5 @@
 import {useMemo, useState} from 'react';
-import type {Layout} from '../ElementEditor';
+import type {Layout} from '../types';
 import {layerName, layerTree, needsReview, TYPE_LABELS} from './model';
 
 const ICONS: Record<string, string> = {text: 'T', button: '▣', input: '▭', container: '▢', image: '▧'};

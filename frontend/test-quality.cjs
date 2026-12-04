@@ -25,7 +25,7 @@ process.chdir(path.resolve(__dirname,'..'));
  assert.equal(await text.evaluate(e=>getComputedStyle(e).fontWeight),'700');
  assert.equal(await text.evaluate(e=>getComputedStyle(e).whiteSpace),'pre-wrap');
  await p.getByRole('tab',{name:'Checks',exact:true}).click();await p.getByText('Quality checks',{exact:true}).click();await p.getByRole('button',{name:'Run quality check',exact:true}).click();
- await p.getByText(/% of sampled pixels differ/).waitFor({timeout:30000});
+ await p.getByText('Differences are marked in red on the canvas.',{exact:true}).waitFor({timeout:30000});
  assert.equal(await p.locator('.quality-overlay').count(),1);
  await p.screenshot({path:'reports/quality-editor.png',fullPage:true});
  await p.getByRole('tab',{name:'Style',exact:true}).click();await p.getByLabel('Element text',{exact:true}).fill('Updated typography');await ready();

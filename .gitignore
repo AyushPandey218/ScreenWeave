@@ -12,3 +12,5 @@ models/
 uploads/
 reports/
 .vercel/
+brag-output/
+Claude outputs/

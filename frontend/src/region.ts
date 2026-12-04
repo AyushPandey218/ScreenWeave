@@ -1,4 +1,4 @@
-import type {Element, Layout} from './ElementEditor';
+import type {Element, Layout} from './types';
 export type Region = {x:number; y:number; width:number; height:number};
 export function inside(e: Region, r: Region) {
   return e.x >= r.x && e.y >= r.y && e.x + e.width <= r.x + r.width && e.y + e.height <= r.y + r.height;

@@ -2,7 +2,7 @@ import {useEffect, useRef, useState, type PointerEvent} from 'react';
 import {createPortal} from 'react-dom';
 import {apiRequest, type Result} from './projects';
 import {inside, type Region} from './region';
-import type {Layout} from './ElementEditor';
+import type {Layout} from './types';
 
 type Props = {source:string; layout:Layout; scale:number; artboard:HTMLDivElement|null; onApply:(region:Region,layout:Layout)=>void;
   /** When given, the parent opens the tool (e.g. from a toolbar) and no toggle button is shown. */
@@ -56,7 +56,7 @@ export default function RegionReconstruction({source,layout,scale,artboard,onApp
     }catch(e){if(controller.current===c)setError(c.signal.aborted?'Request cancelled or timed out. Your edits are unchanged.':e instanceof Error?e.message:'Region reconstruction failed.');}
     finally{clearTimeout(timeout);if(controller.current===c)setBusy(false);}
   }
-  const preview=result?.html.replace('<link rel="stylesheet" href="styles.css">',`<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; form-action 'none'"><style>${result.css}</style>`);
+  const preview=result?.html.replace('<link rel="stylesheet" href="styles.css">',`<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src data:; form-action 'none'"><style>${result.css}</style>`);
   const count=layout.elements.filter(e=>inside(e,region)).length;
   return <div className="region-tools">
     {controlled===undefined&&<button aria-expanded={open} onClick={()=>open?close():setOpen(true)}>Reconstruct region</button>}

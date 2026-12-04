@@ -5,7 +5,6 @@ import numpy as np
 from fastapi.testclient import TestClient
 from app.main import app,job_lock
 from app.text_extraction import extract_text
-from app.responsive import groups,responsive_css
 from app.layout import Layout
 
 class AdvancedTests(unittest.TestCase):
@@ -29,9 +28,9 @@ class AdvancedTests(unittest.TestCase):
         self.assertEqual(TestClient(app).post('/extract-text',content=b'invalid').status_code,422)
         with job_lock:
             self.assertEqual(TestClient(app).post('/extract-text',content=payload).status_code,429)
-    def test_group_membership_and_cycles(self):
-        layout={'viewport':{'width':1000,'height':600},'responsive':True,'elements':[{'id':'card','type':'container','x':20,'y':20,'width':300,'height':180},{'id':'label','type':'text','x':40,'y':40,'width':200,'height':30,'parent_id':'card'},{'id':'card2','type':'container','x':400,'y':20,'width':300,'height':180}]}
-        self.assertEqual(groups(layout)[0]['ids'],['card','label'])
-        self.assertIn('@media(max-width:640px)',responsive_css(layout))
-        layout['elements'][0]['parent_id']='label'
-        self.assertEqual(sum(len(g['ids']) for g in groups(layout)),3)
+    def test_old_responsive_projects_still_render(self):
+        # The stacked-mobile export was removed; layouts saved with it must still load and export.
+        layout={'version':1,'background':'#ffffff','viewport':{'width':1000,'height':600},'responsive':True,'elements':[{'id':'card','type':'container','x':20,'y':20,'width':300,'height':180},{'id':'label','type':'text','x':40,'y':40,'width':200,'height':30,'text':'Hi','parent_id':'card'}]}
+        response=TestClient(app).post('/render',json=layout)
+        self.assertEqual(response.status_code,200)
+        self.assertNotIn('@media',response.json()['css'])
