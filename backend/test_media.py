@@ -34,13 +34,17 @@ class MediaTests(unittest.TestCase):
             result=reconstruct(stream.getvalue())
         self.assertEqual([e['text'] for e in result['elements'] if e['type']=='text'],['Caption'])
         Layout.model_validate(result)
-    def test_left_aligned_placeholder_stays_text(self):
+    def test_left_aligned_placeholder_becomes_input_placeholder(self):
         image=Image.new('RGB',(450,160),'#eeeeee');ImageDraw.Draw(image).rounded_rectangle((30,40,420,100),radius=20,fill='white',outline='#333333',width=2)
         stream=io.BytesIO();image.save(stream,format='PNG')
         with patch('reconstruct.RapidOCR') as engine:
             engine.return_value.return_value=([([[50,60],[140,60],[140,80],[50,80]],'Email address',.99)],None)
             result=reconstruct(stream.getvalue())
-        self.assertEqual([e['type'] for e in result['elements']],['input','text'])
+        self.assertEqual([e['type'] for e in result['elements']],['input'])
+        self.assertEqual(result['elements'][0]['placeholder'],'Email address')
+        from reconstruct import export
+        document,_=export(result)
+        self.assertIn('placeholder="Email address"',document)
 
     def test_monochrome_photo_regions(self):
         rgb=self.fixture()

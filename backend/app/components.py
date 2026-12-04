@@ -5,10 +5,10 @@ from .responsive import groups, responsive_css
 
 def componentize(layout,files,tailwind):
     declarations='''import type {MouseEventHandler} from 'react';
-export type ReconstructedElementData = {id:string;type:string;text?:string;src?:string};
+export type ReconstructedElementData = {id:string;type:string;text?:string;src?:string;placeholder?:string};
 export type ElementProps = {element:ReconstructedElementData;className?:string};
 export function ReconstructedButton({element,className,onClick}:ElementProps & {onClick?:MouseEventHandler<HTMLButtonElement>}) {return <button id={element.id} className={className} type="button" onClick={onClick}>{element.text??''}</button>;}
-export function ReconstructedInput({element,className}:ElementProps) {return <input id={element.id} className={className} aria-label={element.text||'Reconstructed input'} autoComplete="off"/>;}
+export function ReconstructedInput({element,className}:ElementProps) {return <input id={element.id} className={className} placeholder={element.placeholder} aria-label={element.placeholder||element.text||'Input'} autoComplete="off"/>;}
 export function ReconstructedText({element,className}:ElementProps) {return <div id={element.id} className={className}>{element.text??''}</div>;}
 export function ReconstructedImage({element,className}:ElementProps) {return <img id={element.id} className={className} src={element.src} alt={element.text||'Reconstructed graphic'}/>;}
 export function ReconstructedCard({element,className}:ElementProps) {return <div id={element.id} className={className} aria-hidden="true"/>;}

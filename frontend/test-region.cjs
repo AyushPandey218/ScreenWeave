@@ -1,17 +1,17 @@
 const {chromium}=require(process.argv[2]||'playwright');
 const assert=require('node:assert/strict'),path=require('node:path');
-(async()=>{const browser=await chromium.launch({channel:'msedge',headless:true});try{
+(async()=>{const browser=await chromium.launch({channel:process.env.PW_CHANNEL||'msedge',headless:true});try{
  const p=await browser.newPage({viewport:{width:1440,height:1100}}),errors=[];
  p.on('pageerror',e=>errors.push(e.message));
  await p.goto('http://127.0.0.1:5173/new?example=rounded');await p.locator('.upload-preview').waitFor();
  await p.getByRole('button',{name:'Create project →',exact:true}).click();
- const ready=()=>p.getByRole('status').filter({hasText:'Preview and exports up to date'}).waitFor({timeout:120000});await ready();
- await p.getByRole('button',{name:'Select button Sign in',exact:true}).click();
+ const ready=()=>p.getByRole('status').filter({hasText:'Preview up to date'}).waitFor({timeout:120000});await ready();
+ await p.getByRole('button',{name:'Select button Sign in',exact:true}).click();await p.getByRole('tab',{name:'Position',exact:true}).click();
  const rect={};for(const [key,label] of [['x','X position'],['y','Y position'],['width','Width'],['height','Height']])rect[key]=Number(await p.getByLabel(label,{exact:true}).inputValue());
- await p.getByLabel('Element text',{exact:true}).fill('Edited button');await ready();
+ await p.getByRole('tab',{name:'Style',exact:true}).click();await p.getByLabel('Element text',{exact:true}).fill('Edited button');await ready();
  await p.getByRole('button',{name:'Add text',exact:true}).click();await ready();
  await p.getByLabel('Element text',{exact:true}).fill('Outside preserved');
- await p.getByLabel('X position',{exact:true}).fill('0');await p.getByLabel('Y position',{exact:true}).fill('0');await ready();
+ await p.getByRole('tab',{name:'Position',exact:true}).click();await p.getByLabel('X position',{exact:true}).fill('0');await p.getByLabel('Y position',{exact:true}).fill('0');await ready();
  const before=await p.locator('.element-hit').count();
  await p.getByRole('button',{name:'Reconstruct region',exact:true}).click();
  for(const [key,value] of Object.entries({x:Math.max(0,rect.x-12),y:Math.max(0,rect.y-12),width:rect.width+24,height:rect.height+24}))await p.getByLabel('Region '+key,{exact:true}).fill(String(value));

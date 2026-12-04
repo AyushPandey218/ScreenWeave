@@ -4,7 +4,7 @@ import type {Project} from './projects';
 const MAX_BYTES = 25 * 1024 * 1024;
 const colorPattern = /^#[0-9a-fA-F]{6}$/;
 const idPattern = /^[a-zA-Z][a-zA-Z0-9_-]{0,79}$/;
-const pngPattern = /^data:image\/png;base64,[A-Za-z0-9+/]+={0,2}$/;
+const imagePattern = /^data:image\/(png|jpeg);base64,[A-Za-z0-9+/]+={0,2}$/;
 function check(condition: unknown, message: string): asserts condition {
   if (!condition) throw new Error(message);
 }
@@ -47,12 +47,14 @@ function layout(value: unknown): Layout {
     if (e.line_height != null) item.line_height=number(e.line_height,.5,3);
     if (e.text_align != null) {check(e.text_align==='left'||e.text_align==='center'||e.text_align==='right','Invalid text alignment.');item.text_align=e.text_align;}
     if (e.wrap != null) {check(typeof e.wrap==='boolean','Invalid text wrapping.');item.wrap=e.wrap;}
+    if (e.placeholder != null) {check(typeof e.placeholder==='string'&&e.placeholder.length<=500,'Invalid placeholder.');item.placeholder=e.placeholder;}
+    if (e.confidence != null) item.confidence = number(e.confidence,0,1);
     if (e.geometry != null) {
       check(e.geometry === 'ellipse' || e.geometry === 'rounded-rectangle', 'Invalid element geometry.');
       item.geometry = e.geometry;
     }
     if (item.type === 'image') {
-      check(typeof e.src === 'string' && e.src.length <= 200000 && pngPattern.test(e.src), 'Invalid embedded image.');
+      check(typeof e.src === 'string' && e.src.length <= 1500000 && imagePattern.test(e.src), 'Invalid embedded image.');
       item.src = e.src;
     }
     return item;
@@ -61,7 +63,7 @@ function layout(value: unknown): Layout {
   check(Array.isArray(limitations) && limitations.length <= 20 && limitations.every(v => typeof v === 'string' && v.length <= 2000), 'Invalid layout notes.');
   check(data.responsive==null||typeof data.responsive==='boolean','Invalid responsive setting.');
   const result: Layout = {version:1, responsive:data.responsive===true, viewport:{width,height}, background:color(data.background), elements, limitations};
-  check(new TextEncoder().encode(JSON.stringify(result)).length <= 5 * 1024 * 1024, 'This layout is too large to render.');
+  check(new TextEncoder().encode(JSON.stringify(result)).length <= 12 * 1024 * 1024, 'This layout is too large to render.');
   return result;
 }
 export function parseProjectBackup(text: string): Omit<Project, 'id' | 'updatedAt'> {

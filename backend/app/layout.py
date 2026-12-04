@@ -24,7 +24,9 @@ class Element(BaseModel):
     radius: float = Field(default=0, ge=0, le=5000, allow_inf_nan=False)
     geometry: Literal['rounded-rectangle', 'ellipse'] = 'rounded-rectangle'
     parent_id: str | None = None
-    src: str | None = Field(default=None, max_length=200000, pattern=r'^data:image/png;base64,[A-Za-z0-9+/=]+$')
+    src: str | None = Field(default=None, max_length=1_500_000, pattern=r'^data:image/(png|jpeg);base64,[A-Za-z0-9+/=]+$')
+    placeholder: str | None = Field(default=None, max_length=500)
+    confidence: float | None = Field(default=None, ge=0, le=1, allow_inf_nan=False)
 
 class Viewport(BaseModel):
     width: int = Field(gt=0, le=10000)

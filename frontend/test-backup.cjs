@@ -1,15 +1,15 @@
 const {chromium}=require(process.argv[2]||'playwright');
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
-(async()=>{const browser=await chromium.launch({channel:'msedge',headless:true});try{
+(async()=>{const browser=await chromium.launch({channel:process.env.PW_CHANNEL||'msedge',headless:true});try{
  const p=await browser.newPage({viewport:{width:1440,height:1000}}),errors=[];
  p.on('pageerror',e=>errors.push(e.message));
  await p.goto('http://127.0.0.1:5173/new?example=rounded');
  await p.locator('.upload-preview').waitFor();await p.getByRole('button',{name:'Create project →',exact:true}).click();
- const ready=()=>p.getByRole('status').filter({hasText:'Preview and exports up to date'}).waitFor({timeout:120000});
+ const ready=()=>p.getByRole('status').filter({hasText:'Preview up to date'}).waitFor({timeout:120000});
  await ready();
  await p.getByRole('button',{name:'Add text',exact:true}).click();await ready();
  await p.getByLabel('Element text',{exact:true}).fill('Portable project');await ready();
- await p.getByRole('button',{name:'Align center horizontally',exact:true}).click();await ready();
+ await p.getByRole('tab',{name:'Position',exact:true}).click();await p.getByRole('button',{name:'Align center horizontally',exact:true}).click();await ready();
  assert.equal(Number(await p.getByLabel('X position',{exact:true}).inputValue()),350);
  await p.getByRole('button',{name:'Align top',exact:true}).click();await ready();
  assert.equal(await p.getByLabel('Y position',{exact:true}).inputValue(),'0');
@@ -20,8 +20,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
  assert.equal(Number(await p.getByLabel('Y position',{exact:true}).inputValue()),10);
  await p.getByRole('button',{name:'Undo',exact:true}).click();await ready();
  assert.equal(Number(await p.getByLabel('Y position',{exact:true}).inputValue()),0);
- await p.locator('.canvas-options summary').click();
- await p.getByRole('checkbox',{name:'Snap to 8 px grid',exact:true}).check();
+ await p.getByRole('checkbox',{name:'Snap to 8 px',exact:true}).check();
  const hit=await p.getByRole('button',{name:'Select text Portable project',exact:true}).boundingBox();
  await p.mouse.move(hit.x+hit.width/2,hit.y+hit.height/2);await p.mouse.down();await p.mouse.move(hit.x+hit.width/2+19,hit.y+hit.height/2+26,{steps:5});await p.mouse.up();await ready();
  assert.equal(Number(await p.getByLabel('X position',{exact:true}).inputValue())%8,0);

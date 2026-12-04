@@ -6,15 +6,29 @@ import numpy as np
 from PIL import Image
 
 
-def image_source(crop):
+SOURCE_LIMIT = 199_970          # small embedded crops (icons, photos)
+LARGE_SOURCE_LIMIT = 1_500_000  # a full cleaned background after text extraction
+
+
+def image_source(crop, limit=SOURCE_LIMIT):
+    """Encode a crop as a data URI under `limit` characters.
+
+    PNG keeps flat UI graphics sharp. Large photographic areas are tried as JPEG
+    before any downscaling, so a cleaned background is not shrunk and stretched.
+    """
     image = Image.fromarray(crop)
-    # Keep assets within the editor/export schema's 200,000-character limit.
     while True:
         stream = io.BytesIO()
         image.save(stream, format='PNG', optimize=True)
         encoded = base64.b64encode(stream.getvalue()).decode('ascii')
-        if len(encoded) <= 199970:
+        if len(encoded) <= limit:
             return 'data:image/png;base64,' + encoded
+        for quality in (90, 80, 70):
+            stream = io.BytesIO()
+            image.save(stream, format='JPEG', quality=quality)
+            encoded = base64.b64encode(stream.getvalue()).decode('ascii')
+            if len(encoded) <= limit:
+                return 'data:image/jpeg;base64,' + encoded
         image = image.resize((max(1, int(image.width*.8)), max(1, int(image.height*.8))), Image.Resampling.LANCZOS)
 
 

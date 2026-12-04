@@ -27,6 +27,6 @@ export function mergeRegion(layout: Layout, region: Region, patch: Layout): Layo
   }
   if (!inserted) elements.push(...additions);
   const next = {...layout,elements};
-  if (new TextEncoder().encode(JSON.stringify(next)).length > 5*1024*1024) throw new Error('The resulting layout is too large. Try a smaller region.');
+  if (new TextEncoder().encode(JSON.stringify(next)).length > 12*1024*1024) throw new Error('The resulting layout is too large. Try a smaller region.');
   return next;
 }

@@ -1,5 +1,6 @@
 """Bounded, stateless reconstruction API for the experimental workspace."""
 
+import asyncio
 import base64
 import io
 import os
@@ -19,6 +20,10 @@ from .baseline import MAX_BYTES
 from .layout import Layout
 
 job_lock = threading.Lock()
+# Rendering is lighter than OCR but still CPU work; cap how many run at once.
+render_slots = asyncio.Semaphore(2)
+# Layouts carry embedded images (a cleaned background can be ~1.5 MB of base64).
+RENDER_MAX_BYTES = 12 * 1024 * 1024
 
 app = FastAPI(title="ScreenWeave API", version="0.1.0")
 origins = [
@@ -78,16 +83,24 @@ def capabilities() -> dict:
     }
 
 
+def validated(layout: dict) -> dict:
+    """Return a layout exactly as /render would accept it, so the first edit never fails."""
+    return Layout.model_validate(layout).model_dump(exclude_none=True)
+
+
 def process_image(payload: bytes) -> dict:
     from reconstruct import reconstruct
-    return package_layout(reconstruct(payload))
+    return package_layout(validated(reconstruct(payload)))
 
 
-def package_layout(layout: dict) -> dict:
+def package_layout(layout: dict, include_exports: bool = True) -> dict:
     from reconstruct import export
     from react_export import write_react_project
 
     document, css = export(layout)
+    if not include_exports:
+        # Live editor previews only need the page; zip files are built when the user exports.
+        return {"layout": layout, "html": document, "css": css, "exports": {}}
     html_zip = io.BytesIO()
     with ZipFile(html_zip, "w", ZIP_DEFLATED) as archive:
         archive.writestr("index.html", document)
@@ -111,18 +124,19 @@ def package_layout(layout: dict) -> dict:
 
 
 @app.post('/render')
-async def render_layout(request: Request) -> dict:
+async def render_layout(request: Request, exports: bool = True) -> dict:
     from pydantic import ValidationError
     payload = bytearray()
     async for chunk in request.stream():
-        if len(payload) + len(chunk) > MAX_BYTES:
+        if len(payload) + len(chunk) > RENDER_MAX_BYTES:
             raise HTTPException(413, 'Layout is too large.')
         payload.extend(chunk)
     try:
         layout = Layout.model_validate_json(bytes(payload)).model_dump(exclude_none=True)
     except ValidationError as exc:
         raise HTTPException(422, 'Invalid layout properties. Check sizes, colors, and element IDs.') from exc
-    return await run_in_threadpool(package_layout, layout)
+    async with render_slots:
+        return await run_in_threadpool(package_layout, layout, exports)
 
 
 @app.post("/reconstruct")
@@ -156,7 +170,7 @@ async def extract_image_text(request: Request):
             payload.extend(chunk)
         try:
             layout=await run_in_threadpool(extract_text,bytes(payload))
-            return await run_in_threadpool(package_layout,layout)
+            return await run_in_threadpool(package_layout,validated(layout))
         except ValueError as exc:
             raise HTTPException(422,str(exc)) from exc
     finally:

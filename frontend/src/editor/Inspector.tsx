@@ -1,0 +1,145 @@
+import type {ReactNode} from 'react';
+import type {Element, Layout} from '../ElementEditor';
+import {descendants, palette, similarTo, TYPE_LABELS} from './model';
+
+type Props = {
+  layout: Layout; element: Element; onChange: (patch: Partial<Element>) => void;
+  onApplyToSimilar: (ids: string[]) => void; onRetype: (type: string) => void;
+  children?: ReactNode;
+};
+
+function NumberField({label, value, min = 0, max = 10000, step = 1, onChange}: {
+  label: string; value: number; min?: number; max?: number; step?: number; onChange: (n: number) => void;
+}) {
+  return <label className="sw-field">{label}
+    <input aria-label={label} type="number" min={min} max={max} step={step} value={Math.round(value * 100) / 100}
+      onChange={e => { const n = e.currentTarget.valueAsNumber; if (Number.isFinite(n)) onChange(Math.max(min, Math.min(max, n))); }}/>
+  </label>;
+}
+
+function ColorField({label, value, swatches, onChange}: {label: string; value: string; swatches: string[]; onChange: (c: string) => void}) {
+  return <div className="sw-field">
+    <span>{label}</span>
+    <div className="sw-swatches">
+      {swatches.map(c => <button key={c} className={'sw-swatch' + (c === value.toLowerCase() ? ' on' : '')} style={{background: c}}
+        aria-label={`${label} ${c}`} aria-pressed={c === value.toLowerCase()} onClick={() => onChange(c)}/>)}
+      <input type="color" aria-label={label} value={value} onChange={e => onChange(e.target.value)}/>
+      <code>{value.toUpperCase()}</code>
+    </div>
+  </div>;
+}
+
+export function StyleTab({layout, element: e, onChange, onApplyToSimilar, onRetype, children}: Props) {
+  const swatches = palette(layout);
+  const similar = similarTo(layout, e);
+  const hasText = e.type === 'text' || e.type === 'button';
+  const hasBox = e.type === 'container' || e.type === 'button' || e.type === 'input';
+  const confidence = e.confidence;
+  return <div className="sw-tab-body">
+    <label className="sw-field">Element type
+      <select aria-label="Element type" value={e.type} onChange={ev => onRetype(ev.target.value)}>
+        {['text', 'button', 'input', 'container', ...(e.src ? ['image'] : [])].map(t => <option key={t} value={t}>{TYPE_LABELS[t]}</option>)}
+      </select>
+    </label>
+
+    {hasText && <label className="sw-field">{e.type === 'button' ? 'Label' : 'Text'}
+      <textarea rows={e.type === 'text' ? 3 : 1} aria-label="Element text" maxLength={10000} value={e.text ?? ''} onChange={ev => onChange({text: ev.target.value})}/>
+    </label>}
+    {e.type === 'input' && <label className="sw-field">Placeholder
+      <input aria-label="Placeholder" maxLength={500} value={e.placeholder ?? ''} onChange={ev => onChange({placeholder: ev.target.value})}/>
+    </label>}
+
+    {hasBox && <>
+      <ColorField label="Fill" value={e.background ?? '#ffffff'} swatches={swatches} onChange={c => onChange({background: c})}/>
+      <div className="sw-grid">
+        <NumberField label="Corner radius" value={e.radius ?? 0} max={5000} onChange={n => onChange({radius: n, geometry: 'rounded-rectangle'})}/>
+        <NumberField label="Border width" value={e.border_width ?? 1} max={50} onChange={n => onChange({border_width: n})}/>
+      </div>
+      <ColorField label="Border" value={e.border ?? '#cbd5e1'} swatches={swatches} onChange={c => onChange({border: c})}/>
+    </>}
+
+    {(hasText || e.type === 'input') && <>
+      <ColorField label="Text colour" value={e.color ?? (e.type === 'button' ? '#ffffff' : '#172554')} swatches={swatches} onChange={c => onChange({color: c})}/>
+      <div className="sw-grid">
+        <NumberField label="Font size" min={1} max={500} value={e.font_size ?? (e.type === 'text' ? Math.round(e.height * .95) : e.type === 'input' ? 16 : 20)} onChange={n => onChange({font_size: n})}/>
+        <label className="sw-field">Weight
+          <select aria-label="Font weight" value={e.font_weight ?? 400} onChange={ev => onChange({font_weight: Number(ev.target.value) as 400 | 700})}>
+            <option value="400">Regular</option><option value="700">Bold</option>
+          </select>
+        </label>
+        <label className="sw-field">Font
+          <select aria-label="Font family" value={e.font_family ?? 'sans-serif'} onChange={ev => onChange({font_family: ev.target.value as 'sans-serif' | 'serif' | 'monospace'})}>
+            <option value="sans-serif">Sans serif</option><option value="serif">Serif</option><option value="monospace">Monospace</option>
+          </select>
+        </label>
+        {hasText && <NumberField label="Line height" min={.5} max={3} step={.1} value={e.line_height ?? (e.type === 'button' ? 1.2 : 1)} onChange={n => onChange({line_height: n})}/>}
+      </div>
+      {hasText && <div className="sw-row">
+        <div className="sw-segment" role="group" aria-label="Text alignment">
+          {(['left', 'center', 'right'] as const).map(a => <button key={a} aria-pressed={(e.text_align ?? (e.type === 'button' ? 'center' : 'left')) === a} onClick={() => onChange({text_align: a})}>{a[0].toUpperCase() + a.slice(1)}</button>)}
+        </div>
+        <label className="sw-check"><input type="checkbox" aria-label="Wrap text" checked={e.wrap ?? false} onChange={ev => onChange({wrap: ev.target.checked})}/>Wrap</label>
+      </div>}
+    </>}
+
+    {e.type === 'image' && <p className="sw-muted">This graphic is an embedded image. Move or resize it on the canvas, or pull its text out below.</p>}
+    {children}
+
+    {similar.length > 0 && <div className="sw-callout">
+      <strong>{similar.length} similar {similar.length === 1 ? (TYPE_LABELS[e.type] ?? e.type).toLowerCase() : 'layers'}</strong>
+      <span>Same type and size as this one. Copy this style to all of them in one step.</span>
+      <button className="sw-primary small" onClick={() => onApplyToSimilar(similar.map(s => s.id))}>Apply style to {similar.length}</button>
+    </div>}
+
+    {confidence !== undefined && <div className="sw-confidence">
+      <div><span>Detected as {TYPE_LABELS[e.type] ?? e.type}</span><span>{Math.round(confidence * 100)}% sure</span></div>
+      <div className="sw-meter" aria-hidden="true"><span style={{width: `${Math.round(confidence * 100)}%`}} className={confidence < .7 ? 'low' : ''}/></div>
+    </div>}
+  </div>;
+}
+
+export function PositionTab({layout, element: e, onChange, onOrder}: {
+  layout: Layout; element: Element; onChange: (patch: Partial<Element>) => void; onOrder: (direction: 'front' | 'back' | 'forward' | 'backward') => void;
+}) {
+  const inside = descendants(layout, e.id);
+  const containers = layout.elements.filter(c => c.type === 'container' && c.id !== e.id && !inside.has(c.id));
+  const align = (axis: 'x' | 'y', at: number) => {
+    const extent = axis === 'x' ? layout.viewport.width : layout.viewport.height;
+    const length = axis === 'x' ? e.width : e.height;
+    onChange({[axis]: Math.max(0, Math.round((extent - length) * at))});
+  };
+  return <div className="sw-tab-body">
+    <div className="sw-grid">
+      <NumberField label="X position" value={e.x} onChange={n => onChange({x: n})}/>
+      <NumberField label="Y position" value={e.y} onChange={n => onChange({y: n})}/>
+      <NumberField label="Width" min={1} value={e.width} onChange={n => onChange({width: n})}/>
+      <NumberField label="Height" min={1} value={e.height} onChange={n => onChange({height: n})}/>
+    </div>
+    <div className="sw-field"><span>Align to page</span>
+      <div className="sw-segment wide" role="group" aria-label="Align to page">
+        <button onClick={() => align('x', 0)} aria-label="Align left">Left</button>
+        <button onClick={() => align('x', .5)} aria-label="Align center horizontally">↔</button>
+        <button onClick={() => align('x', 1)} aria-label="Align right">Right</button>
+        <button onClick={() => align('y', 0)} aria-label="Align top">Top</button>
+        <button onClick={() => align('y', .5)} aria-label="Align center vertically">↕</button>
+        <button onClick={() => align('y', 1)} aria-label="Align bottom">Bottom</button>
+      </div>
+    </div>
+    <div className="sw-field"><span>Layer order</span>
+      <div className="sw-segment wide" role="group" aria-label="Layer order">
+        <button onClick={() => onOrder('back')}>To back</button>
+        <button onClick={() => onOrder('backward')}>Back</button>
+        <button onClick={() => onOrder('forward')}>Forward</button>
+        <button onClick={() => onOrder('front')}>To front</button>
+      </div>
+    </div>
+    <label className="sw-field">Inside
+      <select aria-label="Parent layer" value={e.parent_id ?? ''} onChange={ev => onChange({parent_id: ev.target.value || null})}>
+        <option value="">Page (no parent)</option>
+        {containers.map(c => <option key={c.id} value={c.id}>{c.text || `Box at ${Math.round(c.x)}, ${Math.round(c.y)}`}</option>)}
+      </select>
+    </label>
+    <p className="sw-muted">Arrow keys move 1 px, Shift + arrow 10 px. Moving a box does not move what is inside it.</p>
+  </div>;
+}
+

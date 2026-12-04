@@ -1,3 +1,4 @@
+import {useCallback, useEffect, useMemo, useRef, useState, type PointerEvent} from 'react';
 import {examples} from './examples';
 import ResponsivePreview from './ResponsivePreview';
 import ImageTextExtraction from './ImageTextExtraction';
@@ -6,73 +7,443 @@ import QualityCheck from './QualityCheck';
 import RegionReconstruction from './RegionReconstruction';
 import {mergeRegion} from './region';
 import {downloadBackup} from './projectBackup';
-import InsertTools from './InsertTools';
+import {prepareImage} from './InsertTools';
 import {notify} from './Notifications';
-import {useEffect,useRef,useState,type PointerEvent} from 'react';
-import {ElementEditor,type Element,type Layout} from './ElementEditor';
-import {apiRequest,navigate,saveProject,type Project,type Result} from './projects';
-export default function Editor({project}:{project:Project}){
- const [showGuide,setShowGuide]=useState(true);const guide=examples.find(e=>e.id===project.exampleId);
- const [draft,setDraft]=useState(project.layout),[selected,setSelected]=useState(project.layout.elements[0]?.id||'');
- const [past,setPast]=useState<Layout[]>([]),[future,setFuture]=useState<Layout[]>([]);
- const [result,setResult]=useState<Result|null>(null),[pending,setPending]=useState(true),[error,setError]=useState(''),[saveError,setSaveError]=useState(''),[saved,setSaved]=useState(true),[retry,setRetry]=useState(0);
- const [tab,setTab]=useState<'preview'|'html'|'css'>('preview'),[zoom,setZoom]=useState<number|null>(null),[reference,setReference]=useState(false),[size,setSize]=useState({width:800,height:650});
- const [compare,setCompare]=useState(false),[opacity,setOpacity]=useState(50),[outlines,setOutlines]=useState(true);
- const [leftOpen,setLeftOpen]=useState(()=>window.innerWidth>800),[rightOpen,setRightOpen]=useState(()=>window.innerWidth>800),[compareMode,setCompareMode]=useState<'slider'|'overlay'>('slider'),[heatmap,setHeatmap]=useState<string|null>(null);
- useEffect(()=>{const media=window.matchMedia('(max-width:800px)');const collapse=()=>{if(media.matches){setLeftOpen(false);setRightOpen(false);}};media.addEventListener('change',collapse);return()=>media.removeEventListener('change',collapse);},[]);
- const [artboard,setArtboard]=useState<HTMLDivElement|null>(null);
- const [snap,setSnap]=useState(false);
- const [motion,setMotion]=useState<Element|null>(null);
- const canvas=useRef<HTMLDivElement>(null),version=useRef(0),saveChain=useRef(Promise.resolve());
- const gesture=useRef<{element:Element;x:number;y:number;resize:boolean}|null>(null);
- const chosen=draft.elements.find(e=>e.id===selected);
- const scale=zoom??Math.min(1,Math.max(100,size.width-80)/draft.viewport.width,Math.max(100,size.height-80)/draft.viewport.height);
- useEffect(()=>{if(!canvas.current)return;const o=new ResizeObserver(([e])=>setSize({width:e.contentRect.width,height:e.contentRect.height}));o.observe(canvas.current);return()=>o.disconnect();},[tab]);
- useEffect(()=>{
-  const c=new AbortController(),v=version.current;setPending(true);setError('');
-  const timer=setTimeout(async()=>{try{const next=await apiRequest('/render',JSON.stringify(draft),'application/json',c.signal);if(!c.signal.aborted&&v===version.current){setResult(next);setPending(false);}}catch(e){if(!c.signal.aborted&&v===version.current){setError(e instanceof Error?e.message:'Preview failed.');setPending(false);}}},250);
-  return()=>{clearTimeout(timer);c.abort();};
- },[draft,retry]);
- useEffect(()=>{let active=true;setSaved(false);saveChain.current=saveChain.current.catch(()=>{}).then(async()=>{await saveProject({...project,layout:draft,updatedAt:Date.now()});});saveChain.current.then(()=>{if(active){setSaved(true);setSaveError('');}}).catch(()=>{if(active)setSaveError('Autosave failed. Keep this page open and export your work.');});return()=>{active=false;};},[draft,project]);
- function commit(next:Layout){if(JSON.stringify(next)===JSON.stringify(draft))return;version.current++;setPending(true);setPast(p=>[...p.slice(-49),draft]);setFuture([]);setDraft(next);}
- function change(p:Partial<Element>){commit({...draft,elements:draft.elements.map(e=>e.id===selected?{...e,...p}:e)});}
- function align(axis:'x'|'y',position:number){if(!chosen)return;const extent=axis==='x'?draft.viewport.width:draft.viewport.height;const length=axis==='x'?chosen.width:chosen.height;change({[axis]:Math.max(0,Math.round((extent-length)*position))});}
- function backup(){try{downloadBackup({...project,layout:draft});notify('Editable project backup download requested.');}catch(e){setSaveError(e instanceof Error?e.message:'Could not create backup.');}}
- function undo(){if(!past.length)return;version.current++;setPending(true);setFuture(f=>[draft,...f]);setDraft(past[past.length-1]);setPast(p=>p.slice(0,-1));}
- function redo(){if(!future.length)return;version.current++;setPending(true);setPast(p=>[...p,draft]);setDraft(future[0]);setFuture(f=>f.slice(1));}
- function remove(){if(!selected)return;commit({...draft,elements:draft.elements.filter(e=>e.id!==selected).map(e=>e.parent_id===selected?{...e,parent_id:null}:e)});setSelected('');}
- function duplicate(){if(!chosen||draft.elements.length>=500)return;const c={...chosen,id:'copy-'+crypto.randomUUID(),x:Math.min(10000,chosen.x+16),y:Math.min(10000,chosen.y+16)};commit({...draft,elements:[...draft.elements,c]});setSelected(c.id);}
- function add(type:string,image:Partial<Element>={}){
-  if(draft.elements.length>=500)return;
-  const preferredWidth=image.width??(type==='container'?320:type==='text'?200:240);
-  const preferredHeight=image.height??(type==='container'?220:type==='text'?32:48);
-  const ratio=Math.min(1,draft.viewport.width/preferredWidth,draft.viewport.height/preferredHeight);
-  const width=Math.max(1,Math.round(preferredWidth*ratio)),height=Math.max(1,Math.round(preferredHeight*ratio));
-  const element:Element={id:'added-'+crypto.randomUUID(),type,width,height,x:Math.max(0,Math.round((draft.viewport.width-width)/2)),y:Math.max(0,Math.round((draft.viewport.height-height)/2)),text:type==='text'?'Your text':type==='button'?'Continue':'',font_size:type==='text'?24:16,color:type==='button'?'#ffffff':'#172e30',background:type==='button'?'#172e30':'#ffffff',border:'#cbd5e1',border_width:1,radius:type==='text'?0:12,geometry:'rounded-rectangle',...(image.src?{src:image.src}:{})};
-  commit({...draft,elements:type==='container'?[element,...draft.elements]:[...draft.elements,element]});
-  setSelected(element.id);setTab('preview');setOutlines(true);
- }
- function reset(){const original=project.original.elements.find(e=>e.id===selected);if(original)change(original);}
- useEffect(()=>{function key(e:KeyboardEvent){if((e.target as HTMLElement).closest('input,textarea,select,[contenteditable=true]'))return;if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'){e.preventDefault();e.shiftKey?redo():undo();}else if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='y'){e.preventDefault();redo();}else if(tab==='preview'&&chosen&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.key)&&(e.target as HTMLElement).closest('.element-hit,.canvas')){
- e.preventDefault();const amount=e.shiftKey?10:1;
- change({x:Math.max(0,Math.min(10000,chosen.x+(e.key==='ArrowLeft'?-amount:e.key==='ArrowRight'?amount:0))),y:Math.max(0,Math.min(10000,chosen.y+(e.key==='ArrowUp'?-amount:e.key==='ArrowDown'?amount:0)))});
- }else if(e.key==='Delete'){e.preventDefault();remove();}}window.addEventListener('keydown',key);return()=>window.removeEventListener('keydown',key);});
- function start(e:PointerEvent<HTMLButtonElement>,element:Element,resize=false){if(e.button!==0)return;e.preventDefault();e.stopPropagation();e.currentTarget.focus({preventScroll:true});e.currentTarget.setPointerCapture(e.pointerId);setSelected(element.id);gesture.current={element,x:e.clientX,y:e.clientY,resize};setMotion(null);}
- function move(e:PointerEvent<HTMLButtonElement>){const g=gesture.current;if(!g)return;const dx=Math.round((e.clientX-g.x)/scale),dy=Math.round((e.clientY-g.y)/scale),clamp=(n:number,min=0)=>Math.max(min,Math.min(10000,snap?Math.round(n/8)*8:n));setMotion({...g.element,x:g.resize?g.element.x:clamp(g.element.x+dx),y:g.resize?g.element.y:clamp(g.element.y+dy),width:g.resize?clamp(g.element.width+dx,1):g.element.width,height:g.resize?clamp(g.element.height+dy,1):g.element.height});}
- function finish(){if(motion)commit({...draft,elements:draft.elements.map(e=>e.id===motion.id?motion:e)});gesture.current=null;setMotion(null);}
- function cancel(){gesture.current=null;setMotion(null);}
- function download(kind:'html'|'react'|'tailwind'){if(!result||pending||error||!result.exports[kind])return;const bytes=Uint8Array.from(atob(result.exports[kind]!),c=>c.charCodeAt(0));const url=URL.createObjectURL(new Blob([bytes],{type:'application/zip'}));const a=document.createElement('a');a.href=url;a.download='screenweave-'+kind+'.zip';a.click();notify(kind==='tailwind'?'React + Tailwind download requested.':kind==='react'?'React project download requested.':'HTML / CSS download requested.');setTimeout(()=>URL.revokeObjectURL(url),1000);}
- const srcDoc=result?.html.replace('<link rel="stylesheet" href="styles.css">',`<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; form-action 'none'"><style>${result.css}</style>`);
- const handle=motion?.id===selected?motion:chosen;
- return <div className="studio">
- <div className="studio-top"><div><button className="text-button" onClick={()=>navigate('/projects')}>← Projects</button><strong>{project.name}</strong><span className="save-status">{saveError?'Not saved':saved?'Saved on this device':'Saving…'}</span></div><div className="actions"><button aria-expanded={leftOpen} onClick={()=>{setLeftOpen(!leftOpen);if(window.innerWidth<=800)setRightOpen(false);}}>{leftOpen?'Hide':'Show'} layers</button><button aria-expanded={rightOpen} onClick={()=>{setRightOpen(!rightOpen);if(window.innerWidth<=800)setLeftOpen(false);}}>{rightOpen?'Hide':'Show'} properties</button><ExportMenu disabled={!result||pending||!!error} tailwind={!!result?.exports.tailwind} onDownload={download} onBackup={backup}/></div></div>
- {guide&&showGuide&&<div className="example-guidance"><span><strong>Try this first</strong> {guide.task}</span><button aria-label="Dismiss example guidance" onClick={()=>setShowGuide(false)}>×</button></div>}
- {(error||saveError)&&<div className="error" role="alert">{error||saveError}{error&&<button onClick={()=>setRetry(r=>r+1)}>Retry preview</button>}</div>}
- <div className={'studio-body '+(!leftOpen?'layers-collapsed ':'')+(!rightOpen?'properties-collapsed':'')}><aside className="layers" hidden={!leftOpen}><InsertTools disabled={draft.elements.length>=500} onAdd={add}/><div className="sidebar-heading"><strong>Layers</strong><span>{draft.elements.length}</span></div><p className="muted small">Select an element to refine it.</p><div className="layer-list">{draft.elements.map(e=><button key={e.id} className={selected===e.id?'active':''} onClick={()=>setSelected(e.id)}><span className="layer-icon">{e.type==='text'?'T':e.type==='image'?'▧':'▢'}</span><span>{e.text||e.type}<small>{e.type}</small></span></button>)}</div><button className="reference-toggle" onClick={()=>setReference(!reference)}>{reference?'Hide':'Show'} reference</button>{reference&&<img className="reference-image" src={project.source} alt="Original reference"/>}</aside>
- <section className="canvas-column"><div className="canvas-toolbar"><div className="actions"><button title="Undo (Ctrl/⌘ Z)" aria-label="Undo" disabled={!past.length} onClick={undo}>↶</button><button title="Redo (Ctrl/⌘ Shift Z)" aria-label="Redo" disabled={!future.length} onClick={redo}>↷</button><div className="tabs">{(['preview','html','css'] as const).map(t=><button key={t} aria-pressed={tab===t} onClick={()=>setTab(t)}>{t==='preview'?'Canvas':t.toUpperCase()}</button>)}</div></div></div>
- {tab==='preview'&&<div className="canvas-tools" aria-label="Canvas tools"><div className="canvas-tool-actions"><button aria-pressed={compare} onClick={()=>setCompare(!compare)}>Compare original</button><RegionReconstruction source={project.source} layout={draft} scale={scale} artboard={artboard} onApply={(region,patch)=>{commit(mergeRegion(draft,region,patch));setSelected('');notify('Region updated. Undo restores the previous elements.');}}/></div><details className="canvas-options" onBlur={e=>{if(!e.currentTarget.contains(e.relatedTarget as Node|null))e.currentTarget.open=false;}} onKeyDown={e=>{if(e.key==='Escape'){e.preventDefault();e.currentTarget.open=false;e.currentTarget.querySelector('summary')?.focus();}}}><summary>View options <span>⌄</span></summary><div className="canvas-options-panel"><label className="outline-control"><input type="checkbox" checked={snap} onChange={e=>setSnap(e.target.checked)}/>Snap to 8 px grid</label><label className="outline-control"><input type="checkbox" checked={outlines} onChange={e=>setOutlines(e.target.checked)}/>Selection outlines</label></div></details>{compare&&<div className="comparison-toolbar"><label className="comparison-mode">View<select aria-label="Comparison mode" value={compareMode} onChange={e=>setCompareMode(e.target.value as 'slider'|'overlay')}><option value="slider">Before / after</option><option value="overlay">Overlay</option></select></label><label className="opacity-control">{compareMode==='slider'?'Divider':'Original opacity'}<input aria-label={compareMode==='slider'?'Comparison divider':'Original opacity'} type="range" min="0" max="100" value={opacity} onChange={e=>setOpacity(Number(e.target.value))}/><output>{opacity}%</output></label><span className="comparison-note">{compareMode==='slider'?'Original on left · draft on right':'0% draft · 100% original'}</span></div>}</div>}
- {tab==='preview'?<div className="canvas" ref={canvas}><div className="artboard-holder" style={{minWidth:draft.viewport.width*scale+80,minHeight:draft.viewport.height*scale+80}}><div ref={setArtboard} className={'artboard '+(!outlines||compare?'hide-outlines':'')} style={{width:draft.viewport.width*scale,height:draft.viewport.height*scale}}><iframe title="Reconstructed website" sandbox="" srcDoc={srcDoc} style={{width:draft.viewport.width,height:draft.viewport.height,transform:`scale(${scale})`}}/>{compare&&<img className="comparison-overlay" src={project.source} alt="Original screenshot overlay" style={compareMode==='overlay'?{opacity:opacity/100}:{clipPath:`inset(0 ${100-opacity}% 0 0)`}}/>}{compare&&compareMode==='slider'&&<div className="comparison-divider" role="slider" tabIndex={0} aria-label="Drag comparison divider" aria-valuemin={0} aria-valuemax={100} aria-valuenow={opacity} onKeyDown={e=>{e.stopPropagation();if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();setOpacity(v=>Math.max(0,Math.min(100,v+(e.key==='ArrowLeft'?-1:1)*(e.shiftKey?10:1))));}}} onPointerDown={e=>{e.preventDefault();e.stopPropagation();e.currentTarget.setPointerCapture(e.pointerId);}} onPointerMove={e=>{if(e.buttons!==1)return;const bounds=e.currentTarget.parentElement!.getBoundingClientRect();setOpacity(Math.round(Math.max(0,Math.min(100,(e.clientX-bounds.left)/bounds.width*100))));}} style={{left:opacity+'%'}}><span>↔</span></div>}{heatmap&&<img className="quality-overlay" src={heatmap} alt="Visual differences highlighted in red"/>}{draft.elements.map(element=>{const e=motion?.id===element.id?motion:element;return <button key={e.id} className={`element-hit ${selected===e.id?'selected':''}`} aria-label={`Select ${e.type} ${e.text||e.id}`} onClick={()=>setSelected(e.id)} onPointerDown={event=>start(event,element)} onPointerMove={move} onPointerUp={finish} onPointerCancel={cancel} style={{left:e.x*scale,top:e.y*scale,width:e.width*scale,height:e.height*scale}}/>;})}{handle&&<button className="resize-handle" aria-label="Resize selected element" style={{left:(handle.x+handle.width)*scale-5,top:(handle.y+handle.height)*scale-5}} onPointerDown={e=>start(e,chosen!,true)} onPointerMove={move} onPointerUp={finish} onPointerCancel={cancel}/>}</div></div></div>:<pre className="studio-code"><code>{result?(tab==='html'?result.html:result.css):'Generating code…'}</code></pre>}
- <div className="canvas-status" role="status"><span className={pending?'dot working':'dot'}/>{pending?'Updating preview and exports…':error?'Preview unavailable':'Preview and exports up to date'}<span className="canvas-dimensions">{draft.viewport.width} × {draft.viewport.height}</span><div className="actions zoom"><button aria-label="Zoom out" onClick={()=>setZoom(Math.max(.1,scale-.1))}>−</button><span>{Math.round(scale*100)}%</span><button aria-label="Zoom in" onClick={()=>setZoom(Math.min(2,scale+.1))}>+</button><button title="Fit screenshot to canvas" onClick={()=>setZoom(null)}>Fit</button></div></div></section>
- <aside className="properties" hidden={!rightOpen}><div className="sidebar-heading"><strong>Properties</strong><span>{chosen?.type||'Nothing selected'}</span></div><div className="element-actions"><button disabled={!chosen||draft.elements.length>=500} onClick={duplicate}>Duplicate</button><button disabled={!project.original.elements.some(e=>e.id===selected)} onClick={reset}>Reset</button><button className="danger" disabled={!chosen} onClick={remove}>Delete</button></div><div className="alignment-tools"><span>Align to canvas</span><div>{([['x',0,'Left'],['x',.5,'Center horizontally'],['x',1,'Right'],['y',0,'Top'],['y',.5,'Center vertically'],['y',1,'Bottom']] as const).map(([axis,position,label])=><button key={label} disabled={!chosen} title={label} aria-label={'Align '+label.toLowerCase()} onClick={()=>align(axis,position)}>{label==='Center horizontally'?'↔':label==='Center vertically'?'↕':label}</button>)}</div><small>Arrow keys: 1 px · Shift + arrow: 10 px</small></div><details className="responsive-options"><summary>Responsive export</summary><label className="outline-control"><input type="checkbox" checked={draft.responsive??false} onChange={e=>commit({...draft,responsive:e.target.checked})}/>Stack groups on mobile</label><p>At 640 px and below, detected groups stack vertically. Content inside each group scales with it. Review small text and grouping before publishing.</p>{draft.responsive&&result&&!pending&&<ResponsivePreview result={result}/>}</details><QualityCheck source={project.source} result={result} layout={draft} disabled={pending||!!error} onHeatmap={setHeatmap}/>{chosen?.type==='image'&&chosen.src&&<ImageTextExtraction key={JSON.stringify(chosen)} image={chosen} onApply={patch=>{if(draft.elements.length+patch.elements.length-1>500){notify('Too many elements. Remove some layers first.');return;}const sx=chosen.width/patch.viewport.width,sy=chosen.height/patch.viewport.height;const texts=patch.elements.filter(e=>e.type==='text').map(e=>({...e,id:'text-'+crypto.randomUUID(),x:chosen.x+e.x*sx,y:chosen.y+e.y*sy,width:e.width*sx,height:e.height*sy,font_size:(e.font_size??16)*Math.min(sx,sy),parent_id:chosen.id}));commit({...draft,elements:[...draft.elements.map(e=>e.id===chosen.id?{...e,src:patch.elements[0].src}:e),...texts]});notify('Text extracted. Undo restores the original image.');}}/>}<ElementEditor layout={draft} selected={selected} onSelect={setSelected} onChange={change} status=""/></aside></div></div>;
+import type {Element, Layout} from './ElementEditor';
+import {apiRequest, navigate, saveProject, type Project, type Result} from './projects';
+import LayerTree from './editor/LayerTree';
+import {PositionTab, StyleTab} from './editor/Inspector';
+import ReviewPanel from './editor/ReviewPanel';
+import {needsReview, retype, similarTo, STYLE_KEYS, TYPE_LABELS} from './editor/model';
+import './editor/editor.css';
+
+type Mode = 'design' | 'review' | 'code';
+type Tab = 'style' | 'position' | 'checks';
+type Gesture = {element: Element; x: number; y: number; resize: boolean};
+
+const PREVIEW_CSP = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; form-action 'none'">`;
+const MAX_ELEMENTS = 500;
+
+function Icon({d, label}: {d: string; label?: string}) {
+  return <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden={label ? undefined : true} role={label ? 'img' : undefined} aria-label={label}><path d={d}/></svg>;
 }
 
+export default function Editor({project}: {project: Project}) {
+  const guide = examples.find(e => e.id === project.exampleId);
+  const [showGuide, setShowGuide] = useState(true);
+
+  // Document and history
+  const [draft, setDraft] = useState(project.layout);
+  const [past, setPast] = useState<Layout[]>([]), [future, setFuture] = useState<Layout[]>([]);
+  const [selected, setSelected] = useState('');
+  const chosen = draft.elements.find(e => e.id === selected);
+
+  // Preview and saving
+  const [result, setResult] = useState<Result | null>(null);
+  const [pending, setPending] = useState(true), [error, setError] = useState(''), [retry, setRetry] = useState(0);
+  const [saved, setSaved] = useState(true), [saveError, setSaveError] = useState('');
+  const [exporting, setExporting] = useState(false);
+
+  // Workspace
+  const [mode, setMode] = useState<Mode>('design');
+  const [tab, setTab] = useState<Tab>('style');
+  const [codeTab, setCodeTab] = useState<'html' | 'css'>('html');
+  const [layersOpen, setLayersOpen] = useState(() => window.innerWidth > 900);
+  const [inspectorOpen, setInspectorOpen] = useState(() => window.innerWidth > 900);
+  const [regionOpen, setRegionOpen] = useState(false);
+  const [zoom, setZoom] = useState<number | null>(null), [size, setSize] = useState({width: 800, height: 600});
+  const [compare, setCompare] = useState(false), [compareMode, setCompareMode] = useState<'slider' | 'overlay'>('slider'), [opacity, setOpacity] = useState(50);
+  const [heatmap, setHeatmap] = useState<string | null>(null), [showHeatmap, setShowHeatmap] = useState(true);
+  const [snap, setSnap] = useState(false);
+  const [motion, setMotion] = useState<Element | null>(null);
+  const [skipped, setSkipped] = useState<Set<string>>(() => new Set());
+  const [artboard, setArtboard] = useState<HTMLDivElement | null>(null);
+  const canvas = useRef<HTMLDivElement>(null), fileInput = useRef<HTMLInputElement>(null);
+  const version = useRef(0), saveChain = useRef(Promise.resolve()), gesture = useRef<Gesture | null>(null);
+
+  const scale = zoom ?? Math.min(1, Math.max(100, size.width - 96) / draft.viewport.width, Math.max(100, size.height - 120) / draft.viewport.height);
+  const reviewQueue = useMemo(() => draft.elements.filter(needsReview), [draft]);
+  const reviewCurrent = mode !== 'review' ? undefined
+    : (chosen && needsReview(chosen) ? chosen : reviewQueue.find(e => !skipped.has(e.id)) ?? reviewQueue[0]);
+
+  useEffect(() => {
+    const media = window.matchMedia('(max-width:900px)');
+    const collapse = () => { if (media.matches) { setLayersOpen(false); setInspectorOpen(false); } };
+    media.addEventListener('change', collapse);
+    return () => media.removeEventListener('change', collapse);
+  }, []);
+  useEffect(() => {
+    if (!canvas.current) return;
+    const observer = new ResizeObserver(([e]) => setSize({width: e.contentRect.width, height: e.contentRect.height}));
+    observer.observe(canvas.current);
+    return () => observer.disconnect();
+  }, [mode]);
+  useEffect(() => { if (reviewCurrent && reviewCurrent.id !== selected) setSelected(reviewCurrent.id); }, [reviewCurrent?.id]); // keep the canvas on the item being reviewed
+  useEffect(() => setHeatmap(null), [draft]); // a quality check only describes the draft it was run on
+
+  // Live preview: HTML and CSS only. Zip exports are built when the user downloads.
+  useEffect(() => {
+    const controller = new AbortController(), v = version.current;
+    setPending(true); setError('');
+    const timer = setTimeout(async () => {
+      try {
+        const next = await apiRequest('/render?exports=false', JSON.stringify(draft), 'application/json', controller.signal);
+        if (!controller.signal.aborted && v === version.current) { setResult(next); setPending(false); }
+      } catch (e) {
+        if (!controller.signal.aborted && v === version.current) { setError(e instanceof Error ? e.message : 'Preview failed.'); setPending(false); }
+      }
+    }, 250);
+    return () => { clearTimeout(timer); controller.abort(); };
+  }, [draft, retry]);
+
+  // Autosave, batched so dragging or typing does not write to IndexedDB on every change.
+  useEffect(() => {
+    let active = true;
+    setSaved(false);
+    const timer = setTimeout(() => {
+      saveChain.current = saveChain.current.catch(() => {}).then(async () => { await saveProject({...project, layout: draft, updatedAt: Date.now()}); });
+      saveChain.current.then(() => { if (active) { setSaved(true); setSaveError(''); } })
+        .catch(() => { if (active) setSaveError('Autosave failed. Keep this page open and export your work.'); });
+    }, 600);
+    return () => { active = false; clearTimeout(timer); };
+  }, [draft, project]);
+
+  const commit = useCallback((next: Layout) => {
+    version.current++;
+    setPending(true);
+    setPast(p => [...p.slice(-49), draft]);
+    setFuture([]);
+    setDraft(next);
+  }, [draft]);
+
+  function change(patch: Partial<Element>, id = selected) {
+    const target = draft.elements.find(e => e.id === id);
+    if (!target) return;
+    const keys = Object.keys(patch) as (keyof Element)[];
+    if (keys.every(k => target[k] === patch[k])) return; // nothing actually changed
+    commit({...draft, elements: draft.elements.map(e => e.id === id ? {...e, ...patch} : e)});
+  }
+  function undo() {
+    if (!past.length) return;
+    version.current++; setPending(true);
+    setFuture(f => [draft, ...f]); setDraft(past[past.length - 1]); setPast(p => p.slice(0, -1));
+  }
+  function redo() {
+    if (!future.length) return;
+    version.current++; setPending(true);
+    setPast(p => [...p, draft]); setDraft(future[0]); setFuture(f => f.slice(1));
+  }
+  function remove() {
+    if (!chosen) return;
+    commit({...draft, elements: draft.elements.filter(e => e.id !== chosen.id).map(e => e.parent_id === chosen.id ? {...e, parent_id: null} : e)});
+    setSelected('');
+  }
+  function duplicate() {
+    if (!chosen || draft.elements.length >= MAX_ELEMENTS) return;
+    const copy = {...chosen, id: 'copy-' + crypto.randomUUID(), x: Math.min(10000, chosen.x + 16), y: Math.min(10000, chosen.y + 16)};
+    commit({...draft, elements: [...draft.elements, copy]});
+    setSelected(copy.id);
+  }
+  function add(type: string, image: Partial<Element> = {}) {
+    if (draft.elements.length >= MAX_ELEMENTS) { notify('This project already has 500 layers.'); return; }
+    const preferredWidth = image.width ?? (type === 'container' ? 320 : type === 'text' ? 200 : 240);
+    const preferredHeight = image.height ?? (type === 'container' ? 220 : type === 'text' ? 32 : 48);
+    const ratio = Math.min(1, draft.viewport.width / preferredWidth, draft.viewport.height / preferredHeight);
+    const width = Math.max(1, Math.round(preferredWidth * ratio)), height = Math.max(1, Math.round(preferredHeight * ratio));
+    const element: Element = {
+      id: 'added-' + crypto.randomUUID(), type, width, height,
+      x: Math.max(0, Math.round((draft.viewport.width - width) / 2)), y: Math.max(0, Math.round((draft.viewport.height - height) / 2)),
+      text: type === 'text' ? 'Your text' : type === 'button' ? 'Continue' : '', ...(type === 'input' ? {placeholder: 'Type here'} : {}),
+      font_size: type === 'text' ? 24 : 16, color: type === 'button' ? '#f0f7db' : '#172e30',
+      background: type === 'button' ? '#172e30' : '#ffffff', border: '#cbd5e1', border_width: type === 'button' ? 0 : 1,
+      radius: type === 'text' ? 0 : 10, geometry: 'rounded-rectangle', ...(image.src ? {src: image.src} : {}),
+    };
+    commit({...draft, elements: type === 'container' ? [element, ...draft.elements] : [...draft.elements, element]});
+    setSelected(element.id); setMode('design'); setTab('style');
+  }
+  async function addImage(file?: File) {
+    if (!file) return;
+    try { add('image', await prepareImage(file)); }
+    catch (e) { notify(e instanceof Error ? e.message : 'Could not add image.'); }
+  }
+  function applyToSimilar(ids: string[]) {
+    if (!chosen) return;
+    const style = Object.fromEntries(STYLE_KEYS.filter(k => chosen[k] !== undefined).map(k => [k, chosen[k]]));
+    commit({...draft, elements: draft.elements.map(e => ids.includes(e.id) ? {...e, ...style} : e)});
+    notify(`Style copied to ${ids.length} ${ids.length === 1 ? 'layer' : 'layers'}. Undo restores them.`);
+  }
+  function setType(ids: string[], type: string) {
+    commit({...draft, elements: draft.elements.map(e => ids.includes(e.id) ? retype(e, type) : e)});
+  }
+  function order(direction: 'front' | 'back' | 'forward' | 'backward') {
+    if (!chosen) return;
+    const list = draft.elements.filter(e => e.id !== chosen.id), index = draft.elements.findIndex(e => e.id === chosen.id);
+    const at = direction === 'front' ? list.length : direction === 'back' ? 0
+      : Math.max(0, Math.min(list.length, index + (direction === 'forward' ? 1 : -1)));
+    list.splice(at, 0, chosen);
+    commit({...draft, elements: list});
+  }
+  function reset() {
+    const original = project.original.elements.find(e => e.id === selected);
+    if (original) change(original);
+  }
+  function backup() {
+    try { downloadBackup({...project, layout: draft}); notify('Editable project backup download requested.'); }
+    catch (e) { setSaveError(e instanceof Error ? e.message : 'Could not create backup.'); }
+  }
+  async function download(kind: 'html' | 'react' | 'tailwind') {
+    if (exporting) return;
+    setExporting(true);
+    try {
+      const full = await apiRequest('/render', JSON.stringify(draft), 'application/json');
+      const data = full.exports[kind];
+      if (!data) throw new Error('This export is not available.');
+      const bytes = Uint8Array.from(atob(data), c => c.charCodeAt(0));
+      const url = URL.createObjectURL(new Blob([bytes], {type: 'application/zip'}));
+      const a = document.createElement('a');
+      a.href = url; a.download = 'screenweave-' + kind + '.zip'; a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      notify(kind === 'tailwind' ? 'React + Tailwind download requested.' : kind === 'react' ? 'React project download requested.' : 'HTML / CSS download requested.');
+    } catch (e) {
+      notify(e instanceof Error ? e.message : 'Export failed. Try again shortly.');
+    } finally { setExporting(false); }
+  }
+
+  // Review mode
+  function decide(ids: string[], type: string) {
+    setType(ids, type);
+    const next = reviewQueue.find(e => !ids.includes(e.id) && !skipped.has(e.id)) ?? reviewQueue.find(e => !ids.includes(e.id));
+    setSelected(next?.id ?? '');
+  }
+  function skip() {
+    if (!reviewCurrent) return;
+    const nextSkipped = new Set(skipped).add(reviewCurrent.id);
+    const next = reviewQueue.find(e => !nextSkipped.has(e.id));
+    setSkipped(next ? nextSkipped : new Set());
+    setSelected(next?.id ?? reviewQueue.find(e => e.id !== reviewCurrent.id)?.id ?? reviewCurrent.id);
+  }
+  function acceptAll() {
+    commit({...draft, elements: draft.elements.map(e => needsReview(e) ? {...e, confidence: 1} : e)});
+    setSelected('');
+    notify('All layers accepted. Undo brings the review queue back.');
+  }
+
+  // Keyboard shortcuts
+  useEffect(() => {
+    function key(e: KeyboardEvent) {
+      const target = e.target as HTMLElement;
+      if (target.closest('input,textarea,select,[contenteditable=true],dialog')) return;
+      const mod = e.ctrlKey || e.metaKey;
+      if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); if (e.shiftKey) redo(); else undo(); }
+      else if (mod && e.key.toLowerCase() === 'y') { e.preventDefault(); redo(); }
+      else if (mod && e.key.toLowerCase() === 'd') { e.preventDefault(); duplicate(); }
+      else if (e.key === 'Escape') { if (regionOpen) setRegionOpen(false); else setSelected(''); }
+      else if (chosen && (e.key === 'Delete' || e.key === 'Backspace')) { e.preventDefault(); remove(); }
+      else if (chosen && mode !== 'code' && !mod && !e.altKey && e.key.startsWith('Arrow') && target.closest('.sw-canvas,.element-hit,body')) {
+        e.preventDefault();
+        const step = e.shiftKey ? 10 : 1;
+        const dx = e.key === 'ArrowLeft' ? -step : e.key === 'ArrowRight' ? step : 0, dy = e.key === 'ArrowUp' ? -step : e.key === 'ArrowDown' ? step : 0;
+        change({x: Math.max(0, Math.min(10000, chosen.x + dx)), y: Math.max(0, Math.min(10000, chosen.y + dy))});
+      }
+    }
+    window.addEventListener('keydown', key);
+    return () => window.removeEventListener('keydown', key);
+  });
+
+  // Dragging and resizing on the canvas
+  function start(e: PointerEvent<HTMLButtonElement>, element: Element, resize = false) {
+    if (e.button !== 0) return;
+    e.preventDefault(); e.stopPropagation();
+    e.currentTarget.focus({preventScroll: true});
+    e.currentTarget.setPointerCapture(e.pointerId);
+    setSelected(element.id);
+    gesture.current = {element, x: e.clientX, y: e.clientY, resize};
+    setMotion(null);
+  }
+  function move(e: PointerEvent<HTMLButtonElement>) {
+    const g = gesture.current;
+    if (!g) return;
+    const dx = Math.round((e.clientX - g.x) / scale), dy = Math.round((e.clientY - g.y) / scale);
+    const fit = (n: number, min = 0) => Math.max(min, Math.min(10000, snap ? Math.round(n / 8) * 8 : n));
+    setMotion({
+      ...g.element,
+      x: g.resize ? g.element.x : fit(g.element.x + dx), y: g.resize ? g.element.y : fit(g.element.y + dy),
+      width: g.resize ? fit(g.element.width + dx, 1) : g.element.width, height: g.resize ? fit(g.element.height + dy, 1) : g.element.height,
+    });
+  }
+  function finish() {
+    const g = gesture.current;
+    if (motion && g && (motion.x !== g.element.x || motion.y !== g.element.y || motion.width !== g.element.width || motion.height !== g.element.height))
+      commit({...draft, elements: draft.elements.map(e => e.id === motion.id ? motion : e)});
+    gesture.current = null; setMotion(null);
+  }
+  function cancel() { gesture.current = null; setMotion(null); }
+
+  const srcDoc = result?.html.replace('<link rel="stylesheet" href="styles.css">', `${PREVIEW_CSP}<style>${result.css}</style>`);
+  const handle = motion?.id === selected ? motion : chosen;
+  const similarCount = chosen ? similarTo(draft, chosen).length : 0;
+  const saveLabel = saveError ? 'Not saved' : saved ? 'Saved on this device' : 'Saving…';
+
+  return <div className="sw-editor">
+    <header className="sw-top">
+      <div className="sw-top-left">
+        <button className="sw-back" onClick={() => navigate('/projects')} aria-label="← Projects">
+          <span className="sw-logo" aria-hidden="true">S</span>
+        </button>
+        <div className="sw-title">
+          <span>Projects /</span>
+          <strong>{project.name}</strong>
+        </div>
+        <span className={'sw-save' + (saveError ? ' bad' : '')}>{saveLabel}</span>
+      </div>
+      <div className="sw-modes" role="tablist" aria-label="Editor mode">
+        {(['design', 'review', 'code'] as const).map(m => <button key={m} role="tab" aria-selected={mode === m} onClick={() => { setMode(m); if (m === 'review') setSkipped(new Set()); }}>
+          {m === 'design' ? 'Design' : m === 'review' ? 'Review' : 'Code'}
+          {m === 'review' && reviewQueue.length > 0 && <span className="sw-badge">{reviewQueue.length}</span>}
+        </button>)}
+      </div>
+      <div className="sw-top-right">
+        <button className="sw-icon-btn" title="Undo (Ctrl Z)" aria-label="Undo" disabled={!past.length} onClick={undo}>↶</button>
+        <button className="sw-icon-btn" title="Redo (Ctrl Shift Z)" aria-label="Redo" disabled={!future.length} onClick={redo}>↷</button>
+        <ExportMenu disabled={exporting} tailwind onDownload={kind => void download(kind)} onBackup={backup}/>
+      </div>
+    </header>
+
+    {guide && showGuide && <div className="sw-banner example-guidance"><span><strong>Try this first</strong> {guide.task}</span><button aria-label="Dismiss example guidance" onClick={() => setShowGuide(false)}>×</button></div>}
+    {(error || saveError) && <div className="sw-banner bad" role="alert">{error || saveError}{error && <button onClick={() => setRetry(r => r + 1)}>Retry preview</button>}</div>}
+
+    <div className="sw-body">
+      <nav className="sw-rail" aria-label="Tools">
+        <button className={'sw-tool' + (!regionOpen ? ' on' : '')} aria-label="Select and move" title="Select and move" onClick={() => setRegionOpen(false)}><Icon d="M5 3l14 8-6 2-2 6z"/></button>
+        <button className="sw-tool" aria-label="Add box" title="Add box" onClick={() => add('container')}><Icon d="M5 4h14a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z"/></button>
+        <button className="sw-tool" aria-label="Add text" title="Add text" onClick={() => add('text')}><Icon d="M4 6h16M12 6v13M8 19h8"/></button>
+        <button className="sw-tool" aria-label="Add button" title="Add button" onClick={() => add('button')}><Icon d="M4 8h16v8H4zM9 12h6"/></button>
+        <button className="sw-tool" aria-label="Add input" title="Add input" onClick={() => add('input')}><Icon d="M3 8h18v8H3zM7 11v2"/></button>
+        <button className="sw-tool" aria-label="Add image" title="Add image" onClick={() => fileInput.current?.click()}><Icon d="M3 5h18v14H3zM3 16l5-5 4 4 3-3 6 6"/></button>
+        <input ref={fileInput} hidden type="file" accept="image/png,image/jpeg" aria-label="Image to insert" onChange={e => { void addImage(e.target.files?.[0]); e.target.value = ''; }}/>
+        <span className="sw-rail-gap"/>
+        <button className={'sw-tool' + (regionOpen ? ' on' : '')} aria-pressed={regionOpen} aria-label="Reconstruct region" title="Re-detect one area" onClick={() => { setRegionOpen(!regionOpen); setMode('design'); }}><Icon d="M4 8V4h4M20 8V4h-4M4 16v4h4M20 16v4h-4M9 12h6"/></button>
+        <button className={'sw-tool sw-rail-end' + (layersOpen ? ' on' : '')} aria-pressed={layersOpen} aria-label="Show layers" title="Layers" onClick={() => setLayersOpen(!layersOpen)}><Icon d="M12 3l9 5-9 5-9-5zM3 13l9 5 9-5"/></button>
+        <button className={'sw-tool' + (inspectorOpen ? ' on' : '')} aria-pressed={inspectorOpen} aria-label="Show properties" title="Properties" onClick={() => setInspectorOpen(!inspectorOpen)}><Icon d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0M16 4v4M10 10v4M18 16v4"/></button>
+      </nav>
+
+      {layersOpen && <LayerTree layout={draft} selected={selected} onSelect={id => { setSelected(id); if (!inspectorOpen && window.innerWidth > 900) setInspectorOpen(true); }} source={project.source}/>}
+
+      <main className="sw-stage" id="workspace">
+        {mode === 'code' ? <section className="sw-code" aria-label="Generated code">
+          <div className="sw-code-tabs" role="tablist">
+            {(['html', 'css'] as const).map(t => <button key={t} role="tab" aria-selected={codeTab === t} onClick={() => setCodeTab(t)}>{t === 'html' ? 'index.html' : 'styles.css'}</button>)}
+            <button className="sw-copy" disabled={!result} onClick={() => { if (result) void navigator.clipboard.writeText(codeTab === 'html' ? result.html : result.css).then(() => notify('Copied to clipboard.')); }}>Copy</button>
+          </div>
+          <pre><code>{result ? (codeTab === 'html' ? result.html : result.css) : 'Generating code…'}</code></pre>
+        </section> : <div className="sw-canvas" ref={canvas}>
+          {regionOpen && <div className="sw-region-float">
+            <RegionReconstruction source={project.source} layout={draft} scale={scale} artboard={artboard} open onClose={() => setRegionOpen(false)}
+              onApply={(region, patch) => { commit(mergeRegion(draft, region, patch)); setSelected(''); notify('Region updated. Undo restores the previous elements.'); }}/>
+          </div>}
+          <div className="sw-holder" style={{minWidth: draft.viewport.width * scale + 96, minHeight: draft.viewport.height * scale + 120}}>
+            <div ref={setArtboard} className={'sw-artboard artboard' + (compare ? ' hide-outlines' : '')} style={{width: draft.viewport.width * scale, height: draft.viewport.height * scale}}>
+              <iframe title="Reconstructed website" sandbox="" srcDoc={srcDoc} style={{width: draft.viewport.width, height: draft.viewport.height, transform: `scale(${scale})`}}/>
+              {compare && <img className="comparison-overlay" src={project.source} alt="Original screenshot overlay"
+                style={compareMode === 'overlay' ? {opacity: opacity / 100} : {clipPath: `inset(0 ${100 - opacity}% 0 0)`}}/>}
+              {compare && compareMode === 'slider' && <div className="comparison-divider" style={{left: opacity + '%'}} aria-hidden="true"><span>↔</span></div>}
+              {heatmap && showHeatmap && <img className="quality-overlay" src={heatmap} alt="Visual differences highlighted in red"/>}
+              {draft.elements.map(element => {
+                const e = motion?.id === element.id ? motion : element;
+                return <button key={e.id}
+                  className={'element-hit' + (selected === e.id ? ' selected' : '') + (mode === 'review' && needsReview(e) ? ' unsure' : '')}
+                  aria-label={`Select ${e.type} ${e.text || e.placeholder || e.id}`}
+                  onClick={() => setSelected(e.id)} onPointerDown={event => start(event, element)} onPointerMove={move} onPointerUp={finish} onPointerCancel={cancel}
+                  style={{left: e.x * scale, top: e.y * scale, width: e.width * scale, height: e.height * scale}}/>;
+              })}
+              {handle && mode === 'design' && <button className="resize-handle" aria-label="Resize selected element"
+                style={{left: (handle.x + handle.width) * scale - 5, top: (handle.y + handle.height) * scale - 5}}
+                onPointerDown={e => start(e, chosen!, true)} onPointerMove={move} onPointerUp={finish} onPointerCancel={cancel}/>}
+              {chosen && handle && mode === 'design' && !motion && !compare && <div className="sw-float" role="toolbar" aria-label="Quick edits"
+                style={{left: Math.max(0, Math.min(handle.x * scale, draft.viewport.width * scale - 340)), top: handle.y * scale > 52 ? handle.y * scale - 48 : (handle.y + handle.height) * scale + 10}}>
+                <select aria-label="Quick element type" value={chosen.type} onChange={e => setType([chosen.id], e.target.value)}>
+                  {['text', 'button', 'input', 'container', ...(chosen.src ? ['image'] : [])].map(t => <option key={t} value={t}>{TYPE_LABELS[t]}</option>)}
+                </select>
+                {chosen.type !== 'image' && chosen.type !== 'text' && <label className="sw-float-color" title="Fill"><span style={{background: chosen.background ?? '#ffffff'}}/><input type="color" aria-label="Quick fill colour" value={chosen.background ?? '#ffffff'} onChange={e => change({background: e.target.value})}/></label>}
+                {chosen.type !== 'image' && chosen.type !== 'container' && <label className="sw-float-color" title="Text colour"><span className="text" style={{borderBottomColor: chosen.color ?? '#172e30'}}>A</span><input type="color" aria-label="Quick text colour" value={chosen.color ?? '#172e30'} onChange={e => change({color: e.target.value})}/></label>}
+                {chosen.type !== 'text' && chosen.type !== 'image' && <label className="sw-float-num" title="Corner radius">R<input type="number" aria-label="Quick corner radius" min={0} max={5000} value={chosen.radius ?? 0} onChange={e => { const n = e.currentTarget.valueAsNumber; if (Number.isFinite(n)) change({radius: Math.max(0, n), geometry: 'rounded-rectangle'}); }}/></label>}
+                {(chosen.type === 'text' || chosen.type === 'button' || chosen.type === 'input') && <label className="sw-float-num" title="Font size">Aa<input type="number" aria-label="Quick font size" min={1} max={500} value={chosen.font_size ?? 16} onChange={e => { const n = e.currentTarget.valueAsNumber; if (Number.isFinite(n)) change({font_size: Math.max(1, Math.min(500, n))}); }}/></label>}
+                {similarCount > 0 && <button onClick={() => applyToSimilar(similarTo(draft, chosen).map(s => s.id))}>Same in all {similarCount + 1}</button>}
+                <button aria-label="Quick duplicate" title="Duplicate (Ctrl D)" onClick={duplicate}>⧉</button>
+                <button aria-label="Quick delete" title="Delete" className="danger" onClick={remove}>✕</button>
+              </div>}
+            </div>
+          </div>
+        </div>}
+
+        <footer className="sw-bar">
+          <button className={compare ? 'on' : ''} aria-pressed={compare} onClick={() => setCompare(!compare)}>Compare original</button>
+          {compare && <>
+            <select aria-label="Comparison mode" value={compareMode} onChange={e => setCompareMode(e.target.value as 'slider' | 'overlay')}>
+              <option value="slider">Before / after</option><option value="overlay">Overlay</option>
+            </select>
+            <label className="sw-slider"><span>{compareMode === 'slider' ? 'Original' : 'Draft'}</span>
+              <input type="range" min="0" max="100" value={opacity} aria-label={compareMode === 'slider' ? 'Comparison divider' : 'Original opacity'} onChange={e => setOpacity(Number(e.target.value))}/>
+              <span>{compareMode === 'slider' ? 'Draft' : 'Original'}</span>
+            </label>
+          </>}
+          {heatmap && <label className="sw-check"><input type="checkbox" checked={showHeatmap} onChange={e => setShowHeatmap(e.target.checked)}/>Highlight differences</label>}
+          <label className="sw-check"><input type="checkbox" checked={snap} onChange={e => setSnap(e.target.checked)}/>Snap to 8 px</label>
+          <span className="sw-status" role="status"><span className={'sw-dot' + (pending || exporting ? ' busy' : error ? ' bad' : '')}/>{exporting ? 'Preparing export…' : pending ? 'Updating preview…' : error ? 'Preview unavailable' : 'Preview up to date'}</span>
+          <span className="sw-dim">{draft.viewport.width} × {draft.viewport.height}</span>
+          <div className="sw-zoom">
+            <button aria-label="Zoom out" onClick={() => setZoom(Math.max(.1, scale - .1))}>−</button>
+            <span>{Math.round(scale * 100)}%</span>
+            <button aria-label="Zoom in" onClick={() => setZoom(Math.min(2, scale + .1))}>+</button>
+            <button title="Fit screenshot to canvas" onClick={() => setZoom(null)}>Fit</button>
+          </div>
+        </footer>
+      </main>
+
+      {inspectorOpen && <aside className="sw-inspector" aria-label={mode === 'review' ? 'Review' : 'Properties'}>
+        {mode === 'review'
+          ? <ReviewPanel layout={draft} source={project.source} current={reviewCurrent} onDecide={decide} onSkip={skip} onAcceptAll={acceptAll}/>
+          : <>
+            <div className="sw-tabs" role="tablist" aria-label="Properties">
+              {(['style', 'position', 'checks'] as const).map(t => <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)}>{t === 'style' ? 'Style' : t === 'position' ? 'Position' : 'Checks'}</button>)}
+            </div>
+            {tab === 'checks' ? <div className="sw-tab-body">
+              <QualityCheck source={project.source} result={result} layout={draft} disabled={pending || !!error} onHeatmap={value => { setHeatmap(value); setShowHeatmap(true); }}/>
+              <div className="sw-card">
+                <strong>Responsive export</strong>
+                <label className="sw-check"><input type="checkbox" checked={draft.responsive ?? false} onChange={e => commit({...draft, responsive: e.target.checked})}/>Stack groups on mobile</label>
+                <p className="sw-muted">At 640 px and below, detected groups stack vertically and their content scales with them.</p>
+                {draft.responsive && result && !pending && <ResponsivePreview result={result}/>}
+              </div>
+              <div className="sw-card">
+                <strong>Needs a check</strong>
+                {reviewQueue.length ? <><p className="sw-muted">{reviewQueue.length} {reviewQueue.length === 1 ? 'layer was' : 'layers were'} detected with low confidence.</p><button onClick={() => setMode('review')}>Start review</button></> : <p className="sw-muted">Nothing flagged.</p>}
+              </div>
+              {draft.limitations.length > 0 && <details className="sw-card"><summary>Known limits</summary><ul>{draft.limitations.map(l => <li key={l}>{l}</li>)}</ul></details>}
+            </div> : !chosen ? <div className="sw-tab-body sw-empty">
+              <strong>Nothing selected</strong>
+              <p className="sw-muted">Click a part of the page or a layer to edit it. Use the tools on the left to add new layers.</p>
+            </div> : <>
+              <div className="sw-actions">
+                <span className="sw-kind">{TYPE_LABELS[chosen.type] ?? chosen.type}</span>
+                <button onClick={duplicate} disabled={draft.elements.length >= MAX_ELEMENTS}>Duplicate</button>
+                <button onClick={reset} disabled={!project.original.elements.some(e => e.id === selected)}>Reset</button>
+                <button className="danger" onClick={remove}>Delete</button>
+              </div>
+              {tab === 'style'
+                ? <StyleTab layout={draft} element={chosen} onChange={patch => change(patch)} onApplyToSimilar={applyToSimilar} onRetype={type => setType([chosen.id], type)}>
+                  {chosen.type === 'image' && chosen.src && <ImageTextExtraction key={chosen.id + chosen.src.length} image={chosen} onApply={patch => {
+                    if (draft.elements.length + patch.elements.length - 1 > MAX_ELEMENTS) { notify('Too many elements. Remove some layers first.'); return; }
+                    const sx = chosen.width / patch.viewport.width, sy = chosen.height / patch.viewport.height;
+                    const texts = patch.elements.filter(e => e.type === 'text').map(e => ({...e, id: 'text-' + crypto.randomUUID(), x: chosen.x + e.x * sx, y: chosen.y + e.y * sy, width: e.width * sx, height: e.height * sy, font_size: (e.font_size ?? 16) * Math.min(sx, sy), parent_id: chosen.id}));
+                    commit({...draft, elements: [...draft.elements.map(e => e.id === chosen.id ? {...e, src: patch.elements[0].src} : e), ...texts]});
+                    notify('Text extracted. Undo restores the original image.');
+                  }}/>}
+                </StyleTab>
+                : <PositionTab layout={draft} element={chosen} onChange={patch => change(patch)} onOrder={order}/>}
+            </>}
+          </>}
+      </aside>}
+    </div>
+  </div>;
+}

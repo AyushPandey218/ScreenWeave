@@ -23,6 +23,7 @@ type Element = {
   type: string;
   text?: string;
   src?: string;
+  placeholder?: string;
 };
 
 export function ReconstructedElement({ element }: { element: Element }) {
@@ -30,7 +31,7 @@ export function ReconstructedElement({ element }: { element: Element }) {
     case "image":
       return <img id={element.id} src={element.src} alt="Reconstructed graphic" />;
     case "input":
-      return <input id={element.id} aria-label="Reconstructed input" autoComplete="off" />;
+      return <input id={element.id} placeholder={element.placeholder} aria-label={element.placeholder || "Input"} autoComplete="off" />;
     case "button":
       return <button id={element.id} type="button">{element.text ?? ""}</button>;
     case "text":

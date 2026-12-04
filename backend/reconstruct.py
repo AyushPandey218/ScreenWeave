@@ -12,6 +12,7 @@ from PIL import Image
 from rapidocr_onnxruntime import RapidOCR
 
 from app.baseline import inspect_image
+from app.ocr import get_engine
 from app.shapes import detect_shapes
 from app.typography import text_style
 from react_export import write_react_project
@@ -22,43 +23,94 @@ def color(pixels):
     return "#" + "".join(f"{int(v):02x}" for v in values[counts.argmax()])
 
 
+def luminance(hex_color):
+    r, g, b = (int(hex_color[i:i+2], 16) / 255 for i in (1, 3, 5))
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b
+
+
 def contains(parent, child):
     return (parent["x"] <= child["x"] and parent["y"] <= child["y"]
             and parent["x"] + parent["width"] >= child["x"] + child["width"]
             and parent["y"] + parent["height"] >= child["y"] + child["height"])
 
 
+def classify(box, labels):
+    """Name a detected box and say how sure the heuristic is (0-1).
+
+    Anything without clear evidence becomes a plain box instead of an input,
+    so badges, dividers and icon buttons are no longer exported as <input>.
+    """
+    x, y, w, h = (box[k] for k in ("x", "y", "width", "height"))
+    if "src" in box:
+        return "image", 0.7
+    if box.get("nested") or h > 100:
+        return "container", 0.85
+    if len(labels) == 1:
+        label = labels[0][1]
+        centre = abs(label["x"] + label["width"] / 2 - (x + w / 2))
+        if centre < w * .18:
+            return "button", 0.9
+        left_aligned = label["x"] - x < w * .25
+        light = luminance(box.get("background", "#ffffff")) > 0.6
+        if left_aligned and light and w >= 2.5 * h:
+            return "input", 0.65
+        # A single off-centre label on a filled shape: probably an icon + label button.
+        return "button", 0.55
+    if not labels and w >= 3 * h and h <= 80 and luminance(box.get("background", "#ffffff")) > 0.6 \
+            and box.get("border", box.get("background")) != box.get("background"):
+        return "input", 0.6
+    return "container", 0.5
+
+
+def clamp_box(item, width, height):
+    """Keep OCR and contour boxes inside the screenshot so /render accepts them."""
+    x = min(max(0, int(item["x"])), width - 1)
+    y = min(max(0, int(item["y"])), height - 1)
+    item.update(x=x, y=y,
+                width=max(1, min(int(item["width"]), width - x)),
+                height=max(1, min(int(item["height"]), height - y)))
+    return item
+
+
 def reconstruct(payload):
     inspect_image(payload)  # Enforce the existing image safety limits.
     rgb = np.asarray(Image.open(io.BytesIO(payload)).convert("RGB"))
     height, width = rgb.shape[:2]
-    # Bound the detector's tensor size; RapidOCR maps boxes back to source pixels.
-    engine = RapidOCR(intra_op_num_threads=2, inter_op_num_threads=1,
-                      max_side_len=960, det_limit_side_len=960, det_limit_type="max")
+    # One cached engine per process; RapidOCR maps boxes back to source pixels.
+    engine = get_engine(RapidOCR)
     found, _ = engine(payload, use_cls=False)
     texts = []
     for polygon, value, confidence in found or []:
         points = np.array(polygon)
         x, y = points.min(axis=0)
         right, bottom = points.max(axis=0)
-        texts.append({"x": int(x), "y": int(y), "width": int(right-x), "height": int(bottom-y), "text": value, "confidence": float(confidence)})
-    boxes = detect_shapes(rgb, texts)
+        text = clamp_box({"x": x, "y": y, "width": right - x, "height": bottom - y}, width, height)
+        texts.append({**text, "text": value, "confidence": float(confidence)})
+    boxes = [clamp_box(b, width, height) for b in detect_shapes(rgb, texts)]
     elements = []
-    consumed = {i for i,t in enumerate(texts) if any('src' in b and contains(b,t) for b in boxes)}
-    for i,text in enumerate(texts):
+    consumed = {i for i, t in enumerate(texts) if any('src' in b and contains(b, t) for b in boxes)}
+    for i, text in enumerate(texts):
         if i not in consumed:
-            text.update(text_style(rgb,text))
+            text.update(text_style(rgb, text))
+    for box in boxes:
+        box["nested"] = any(contains(box, other) and other is not box and "src" not in other for other in boxes)
     for index, box in enumerate(boxes):
-        x, y, w, h = (box[k] for k in ("x", "y", "width", "height"))
         labels = [(i, t) for i, t in enumerate(texts) if i not in consumed and contains(box, t)]
-        nested = any(contains(box, other) and other is not box and "src" not in other for other in boxes)
-        kind = "image" if "src" in box else "container" if nested or h > 100 else "button" if labels and len(labels) == 1 and abs(labels[0][1]["x"] + labels[0][1]["width"]/2 - (x+w/2)) < w*.18 else "input"
-        element = {**box, "id": f"element-{index}", "type": kind}
+        kind, certainty = classify(box, labels)
+        element = {k: v for k, v in box.items() if k not in ("nested", "shape_score")}
+        element.update(id=f"element-{index}", type=kind,
+                       confidence=round(min(certainty, box.get("shape_score", 1.0)), 3))
         if kind in {"button", "image"}:
             element["text"] = " ".join(t["text"] for _, t in labels)
             consumed.update(i for i, _ in labels)
         if kind == "button" and labels:
             element.update({key: labels[0][1][key] for key in ("color", "font_size", "font_weight", "font_family") if key in labels[0][1]})
+        if kind == "input" and labels:
+            # The text inside an input is its placeholder, not a separate layer on top of it.
+            label = labels[0][1]
+            element["placeholder"] = label["text"]
+            element.update({key: label[key] for key in ("color", "font_size", "font_family") if key in label})
+            consumed.add(labels[0][0])
         parents = [e for e in elements if e["type"] == "container" and contains(e, box)]
         element["parent_id"] = min(parents, key=lambda e: e["width"]*e["height"])["id"] if parents else None
         elements.append(element)
@@ -66,8 +118,11 @@ def reconstruct(payload):
         if i in consumed:
             continue
         parents = [e for e in elements if e["type"] == "container" and contains(e, text)]
-        elements.append({**text, "id": f"text-{i}", "type": "text", "parent_id": min(parents, key=lambda e: e["width"]*e["height"])["id"] if parents else None})
-    return {"version": 1, "viewport": {"width": width, "height": height}, "background": color(rgb), "elements": elements, "limitations": ["Heuristic labels, not a trained UI detector", "Fixed viewport; no responsive inference", "Fonts, borders, and corner radii are estimates", "Detected photos and graphics are embedded PNG crops, not editable vectors; large assets may be downscaled", "No working authentication"]}
+        elements.append({**text, "id": f"text-{i}", "type": "text",
+                         "confidence": round(text["confidence"], 3),
+                         "parent_id": min(parents, key=lambda e: e["width"]*e["height"])["id"] if parents else None})
+    # Sample every 4th pixel: the most common colour is the same and far cheaper than all 4 MP.
+    return {"version": 1, "viewport": {"width": width, "height": height}, "background": color(rgb[::4, ::4]), "elements": elements, "limitations": ["Heuristic labels, not a trained UI detector", "Fixed viewport; no responsive inference", "Fonts, borders, and corner radii are estimates", "Detected photos and graphics are embedded image crops, not editable vectors; large assets may be downscaled", "No working authentication"]}
 
 
 def export(layout):
@@ -89,7 +144,13 @@ def export(layout):
                 rules.append(f"#{identity}{{color:{e.get('color', '#ffffff')};font:{e.get('font_size', 20)}px {font};font-weight:{e.get('font_weight', 400)};line-height:{e.get('line_height', 'normal')};text-align:{e.get('text_align', 'center')};white-space:{'pre-wrap' if e.get('wrap') else 'normal'}}}")
                 markup.append(f'<button type="button" id="{identity}">{html.escape(e.get("text", ""))}</button>')
             elif e["type"] == "input":
-                markup.append(f'<input id="{identity}" aria-label="Reconstructed input" autocomplete="off">')
+                placeholder = e.get("placeholder")
+                rules.append(f"#{identity}{{font:{e.get('font_size', 16)}px {font};color:{e.get('color', '#172554')};padding:0 12px}}")
+                if placeholder:
+                    rules.append(f"#{identity}::placeholder{{color:{e.get('color', '#64748b')};opacity:1}}")
+                    markup.append(f'<input id="{identity}" placeholder="{html.escape(placeholder, quote=True)}" aria-label="{html.escape(placeholder, quote=True)}" autocomplete="off">')
+                else:
+                    markup.append(f'<input id="{identity}" aria-label="Input" autocomplete="off">')
             else:
                 markup.append(f'<div id="{identity}" aria-hidden="true"></div>')
     from app.responsive import wrap_markup, responsive_css

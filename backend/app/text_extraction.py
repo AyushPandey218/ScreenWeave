@@ -5,7 +5,8 @@ import numpy as np
 from PIL import Image
 from rapidocr_onnxruntime import RapidOCR
 from .baseline import inspect_image
-from .media import image_source
+from .ocr import get_engine
+from .media import image_source, LARGE_SOURCE_LIMIT
 from .typography import text_style
 
 
@@ -13,7 +14,7 @@ def extract_text(payload):
     inspect_image(payload)
     rgb=np.asarray(Image.open(io.BytesIO(payload)).convert('RGB'))
     h,w=rgb.shape[:2]
-    engine=RapidOCR(intra_op_num_threads=2,inter_op_num_threads=1,max_side_len=960,det_limit_side_len=960,det_limit_type='max')
+    engine=get_engine(RapidOCR)
     found,_=engine(payload,use_cls=False)
     mask=np.zeros((h,w),np.uint8)
     texts=[]
@@ -36,4 +37,4 @@ def extract_text(payload):
         raise ValueError('No confident text found in this image. Try a larger or clearer image.')
     mask=cv2.dilate(mask,np.ones((3,3),np.uint8))
     cleaned=cv2.inpaint(rgb,mask,3,cv2.INPAINT_TELEA)
-    return {'version':1,'viewport':{'width':w,'height':h},'background':'#ffffff','elements':[{'id':'cleaned-image','type':'image','x':0,'y':0,'width':w,'height':h,'src':image_source(cleaned)},*texts],'limitations':['Text removal uses classical inpainting and may leave artifacts on detailed backgrounds.','OCR and font matching are estimates. Review the preview before applying.']}
+    return {'version':1,'viewport':{'width':w,'height':h},'background':'#ffffff','elements':[{'id':'cleaned-image','type':'image','x':0,'y':0,'width':w,'height':h,'src':image_source(cleaned,limit=LARGE_SOURCE_LIMIT)},*texts],'limitations':['Text removal uses classical inpainting and may leave artifacts on detailed backgrounds.','OCR and font matching are estimates. Review the preview before applying.']}

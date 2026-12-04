@@ -4,14 +4,16 @@ import {apiRequest, type Result} from './projects';
 import {inside, type Region} from './region';
 import type {Layout} from './ElementEditor';
 
-type Props = {source:string; layout:Layout; scale:number; artboard:HTMLDivElement|null; onApply:(region:Region,layout:Layout)=>void};
-export default function RegionReconstruction({source,layout,scale,artboard,onApply}:Props) {
-  const [open,setOpen]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState('');
+type Props = {source:string; layout:Layout; scale:number; artboard:HTMLDivElement|null; onApply:(region:Region,layout:Layout)=>void;
+  /** When given, the parent opens the tool (e.g. from a toolbar) and no toggle button is shown. */
+  open?:boolean; onClose?:()=>void};
+export default function RegionReconstruction({source,layout,scale,artboard,onApply,open:controlled,onClose}:Props) {
+  const [ownOpen,setOpen]=useState(false),open=controlled??ownOpen,[busy,setBusy]=useState(false),[error,setError]=useState('');
   const [region,setRegion]=useState<Region>({x:0,y:0,width:Math.min(200,layout.viewport.width),height:Math.min(200,layout.viewport.height)});
   const [result,setResult]=useState<Result|null>(null);
   const controller=useRef<AbortController|null>(null),start=useRef<{x:number;y:number}|null>(null);
   useEffect(()=>()=>{controller.current?.abort();controller.current=null;},[]);
-  function close(){controller.current?.abort();controller.current=null;setBusy(false);start.current=null;setOpen(false);setResult(null);setError('');}
+  function close(){controller.current?.abort();controller.current=null;setBusy(false);start.current=null;setOpen(false);setResult(null);setError('');onClose?.();}
   function point(event:PointerEvent<HTMLDivElement>){
     const box=event.currentTarget.getBoundingClientRect();
     return {x:Math.max(0,Math.min(layout.viewport.width,Math.round((event.clientX-box.left)/scale))),y:Math.max(0,Math.min(layout.viewport.height,Math.round((event.clientY-box.top)/scale)))};
@@ -57,7 +59,7 @@ export default function RegionReconstruction({source,layout,scale,artboard,onApp
   const preview=result?.html.replace('<link rel="stylesheet" href="styles.css">',`<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; form-action 'none'"><style>${result.css}</style>`);
   const count=layout.elements.filter(e=>inside(e,region)).length;
   return <div className="region-tools">
-    <button aria-expanded={open} onClick={()=>open?close():setOpen(true)}>Reconstruct region</button>
+    {controlled===undefined&&<button aria-expanded={open} onClick={()=>open?close():setOpen(true)}>Reconstruct region</button>}
     {open&&<div className="region-panel">
       <p>{result?'Preview the replacement on the canvas. Apply it or discard it.':'Draw a rectangle on the canvas, or enter its bounds below. Uses your original screenshot.'}</p>
       <div className="region-fields">{(['x','y','width','height'] as const).map(key=><label key={key}>{key}<input type="number" aria-label={'Region '+key} value={region[key]} min={key==='x'||key==='y'?0:1} max={key==='x'||key==='width'?layout.viewport.width:layout.viewport.height} disabled={busy||!!result} onChange={e=>update(key,e.target.valueAsNumber)}/></label>)}</div>

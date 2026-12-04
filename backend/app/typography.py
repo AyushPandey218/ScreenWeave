@@ -13,7 +13,9 @@ FONT_FAMILIES = {
     'monospace': ([Path('C:/Windows/Fonts/cour.ttf'), Path('/usr/share/fonts/truetype/liberation2/LiberationMono-Regular.ttf'), Path('/usr/share/fonts/truetype/liberation/LiberationMono-Regular.ttf')], [Path('C:/Windows/Fonts/courbd.ttf'), Path('/usr/share/fonts/truetype/liberation2/LiberationMono-Bold.ttf'), Path('/usr/share/fonts/truetype/liberation/LiberationMono-Bold.ttf')]),
 }
 
-@lru_cache(maxsize=128)
+# One text box tries 3 families x 2 weights x ~60 sizes, so the cache must hold
+# several hundred fonts or it reloads TTF files for every box.
+@lru_cache(maxsize=4096)
 def reference_font(path, size):
     return ImageFont.truetype(path, size)
 

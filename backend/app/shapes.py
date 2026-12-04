@@ -28,10 +28,17 @@ def fit_geometry(contour):
     cv2.drawContours(full, [contour - [x, y]], -1, 1, cv2.FILLED)
     target = cv2.resize(full, (w, h), interpolation=cv2.INTER_NEAREST)
     best = (0.0, 0, "rounded-rectangle")
-    for radius in range(min(w, h) // 2 + 1):
+    limit = min(w, h) // 2
+
+    def score_radius(radius):
         mask = rounded_mask(w, h, radius)
-        union = np.count_nonzero(mask | target)
-        score = np.count_nonzero(mask & target) / max(1, union)
+        return np.count_nonzero(mask & target) / max(1, np.count_nonzero(mask | target))
+
+    # Coarse pass, then refine around the best radius instead of testing every value.
+    step = max(1, limit // 24)
+    coarse = max(range(0, limit + 1, step), key=score_radius)
+    for radius in range(max(0, coarse - step), min(limit, coarse + step) + 1):
+        score = score_radius(radius)
         if score > best[0]:
             best = (score, round(radius / scale), "rounded-rectangle")
     ellipse = np.zeros_like(target)
@@ -44,6 +51,13 @@ def fit_geometry(contour):
 
 def overlap(a, b):
     return max(0, min(a['x']+a['width'], b['x']+b['width'])-max(a['x'], b['x'])) * max(0, min(a['y']+a['height'], b['y']+b['height'])-max(a['y'], b['y']))
+
+
+def wraps(box, text, padding=2):
+    """True when the box fully contains the text with a little room on every side."""
+    return (box['x'] + padding <= text['x'] and box['y'] + padding <= text['y']
+            and box['x'] + box['width'] - padding >= text['x'] + text['width']
+            and box['y'] + box['height'] - padding >= text['y'] + text['height'])
 
 
 def detect_shapes(rgb, texts):
@@ -60,8 +74,9 @@ def detect_shapes(rgb, texts):
         box = {"x": x, "y": y, "width": w, "height": h}
         if any(intersection(box, photo)/(w*h) > .8 for photo in media):
             continue
-        # Do not mistake text glyphs or whole words for controls/icons.
-        if any(overlap(box, t) / (w*h) > 0.45 for t in texts):
+        # Do not mistake text glyphs or whole words for controls/icons, but keep
+        # a tight control (pill button, chip) that fully wraps its label.
+        if any(overlap(box, t) / (w*h) > 0.45 and not wraps(box, t) for t in texts):
             continue
         if w > 96 or h > 96:
             if w < 60 or h < 22:
@@ -101,8 +116,10 @@ def detect_shapes(rgb, texts):
         stroke = crop[ring]
         contrasting = stroke[np.linalg.norm(stroke.astype(float) - background_rgb, axis=1) > 18]
         candidate['border'] = dominant(contrasting) if len(contrasting) else candidate['background']
-        if w <= 96 and h <= 96:
-            # Preserve the exact curve/details. This is a raster asset, not editable vector geometry.
+        has_label = any(wraps(candidate, t) for t in texts)
+        if w <= 96 and h <= 96 and not has_label and candidate['shape_score'] < 0.94:
+            # Preserve the exact curve/details of an icon. This is a raster asset, not editable
+            # vector geometry. Small controls with a label or a clean shape stay editable.
             buffer = io.BytesIO()
             Image.fromarray(crop).save(buffer, format='PNG')
             candidate['src'] = 'data:image/png;base64,' + base64.b64encode(buffer.getvalue()).decode('ascii')

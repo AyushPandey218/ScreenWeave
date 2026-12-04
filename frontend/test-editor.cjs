@@ -3,7 +3,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
 process.chdir(path.resolve(__dirname,'..'));
 fs.mkdirSync('reports',{recursive:true});
 (async()=>{
- const browser=await chromium.launch({channel:'msedge',headless:true});
+ const browser=await chromium.launch({channel:process.env.PW_CHANNEL||'msedge',headless:true});
  try{
   const p=await browser.newPage({viewport:{width:1440,height:1000}}),errors=[];
   p.on('pageerror',e=>errors.push(e.message));
@@ -17,13 +17,13 @@ fs.mkdirSync('reports',{recursive:true});
   await p.locator('.upload-preview').waitFor();
   await p.getByLabel('Project name',{exact:true}).fill('Editor regression');
   await p.getByRole('button',{name:'Create project →',exact:true}).click();
-  await p.getByLabel('Selected element',{exact:true}).waitFor({timeout:120000});
-  async function ready(){await p.getByRole('status').filter({hasText:'Preview and exports up to date'}).waitFor();}
+  await p.getByRole('tablist',{name:'Editor mode'}).waitFor({timeout:120000});
+  async function ready(){await p.getByRole('status').filter({hasText:'Preview up to date'}).waitFor();}
   await ready();
   const editorUrl=p.url();
   await p.getByRole('button',{name:'Select button Sign in',exact:true}).click();
   await p.getByLabel('Element text',{exact:true}).fill('Launch now');
-  await p.getByLabel('Fill color',{exact:true}).fill('#335577');
+  await p.getByLabel('Fill',{exact:true}).fill('#335577');
   await ready();
   await p.frameLocator('iframe').getByRole('button',{name:'Launch now',exact:true}).waitFor();
   await p.getByRole('button',{name:'Duplicate',exact:true}).click();await ready();
@@ -34,6 +34,7 @@ fs.mkdirSync('reports',{recursive:true});
   assert.equal(await p.frameLocator('iframe').getByRole('button',{name:'Launch now',exact:true}).count(),2);
   await p.getByRole('button',{name:'Redo',exact:true}).click();await ready();
   await p.getByRole('button',{name:'Select button Launch now',exact:true}).click();
+  await p.getByRole('tab',{name:'Position',exact:true}).click();
   const before=Number(await p.getByLabel('X position',{exact:true}).inputValue());
   const hit=await p.getByRole('button',{name:'Select button Launch now',exact:true}).boundingBox();
   await p.mouse.move(hit.x+hit.width/2,hit.y+hit.height/2);await p.mouse.down();await p.mouse.move(hit.x+hit.width/2+25,hit.y+hit.height/2+10,{steps:5});await p.mouse.up();await ready();

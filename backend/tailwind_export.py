@@ -25,6 +25,9 @@ def apply_tailwind(layout, files):
                 # Keep font shorthand and line-height in one utility to avoid cascade ambiguity.
                 rules[-1] = f"[font:{e.get('font_weight', 400)}_{px(e.get('font_size', 20))}/{e.get('line_height', 'normal')}_{font}]"
                 rules += [f"text-{e.get('text_align', 'center')}", "whitespace-pre-wrap" if e.get('wrap') else "whitespace-normal"]
+            if e["type"] == "input":
+                rules += [f"[font:{px(e.get('font_size', 16))}_{font}]", f"text-[{e.get('color', '#172554')}]", "px-[12px]",
+                          f"placeholder:text-[{e.get('color', '#64748b')}]"]
         classes[e["id"]] = " ".join(rules)
     page = f"relative w-[{px(layout['viewport']['width'])}] h-[{px(layout['viewport']['height'])}]"
     files["src/classes.ts"] = "export const elementClasses: Record<string, string> = " + json.dumps(classes, indent=2) + ";\nexport const pageClasses = " + json.dumps(page) + ";\n"

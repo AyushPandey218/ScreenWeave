@@ -1,25 +1,21 @@
 const {chromium}=require(process.argv[2]||'playwright');
 const assert=require('node:assert/strict'),path=require('node:path');
-(async()=>{const browser=await chromium.launch({channel:'msedge',headless:true});try{
+(async()=>{const browser=await chromium.launch({channel:process.env.PW_CHANNEL||'msedge',headless:true});try{
  const p=await browser.newPage({viewport:{width:1440,height:1000}}),errors=[];
  p.on('pageerror',e=>errors.push(e.message));await p.route('https://fonts.googleapis.com/**',r=>r.abort());
  await p.goto('http://127.0.0.1:5173/new?example=rounded');
  await p.locator('.upload-preview').waitFor();await p.getByRole('button',{name:'Create project →',exact:true}).click();
- const ready=()=>p.getByRole('status').filter({hasText:'Preview and exports up to date'}).waitFor({timeout:120000});
+ const ready=()=>p.getByRole('status').filter({hasText:'Preview up to date'}).waitFor({timeout:120000});
  await ready();const initial=await p.locator('.element-hit').count();
  await p.getByRole('button',{name:'Compare original',exact:true}).click();
  await p.getByLabel('Comparison mode',{exact:true}).selectOption('overlay');
  await p.getByRole('slider',{name:'Original opacity'}).fill('100');
  assert.equal(await p.locator('.comparison-overlay').evaluate(e=>getComputedStyle(e).opacity),'1');
- await p.locator('.canvas-options summary').click();
- await p.getByRole('checkbox',{name:'Selection outlines'}).uncheck();
- await p.keyboard.press('Escape');
- assert.equal(await p.locator('.canvas-options').getAttribute('open'),null);
  assert.equal(await p.locator('.artboard.hide-outlines').count(),1);
  await p.getByRole('slider',{name:'Original opacity'}).fill('45');
  await p.screenshot({path:'reports/comparison-editor.png',fullPage:true});
  await p.getByRole('button',{name:'Compare original',exact:true}).click();
- for(const type of ['text','button','input','card']) {
+ for(const type of ['text','button','input','box']) {
   await p.getByRole('button',{name:'Add '+type,exact:true}).click();await ready();
  }
  await p.locator('input[aria-label="Image to insert"]').setInputFiles('tests/fixtures/login.png');await ready();
