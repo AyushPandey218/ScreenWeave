@@ -1,66 +1,94 @@
-<div align="center">
+<p align="center">
+  <img src="docs/assets/banner.png" alt="ScreenWeave — turn a screenshot of any interface into an editable website, then export real code" width="100%">
+</p>
 
-![ScreenWeave — from pixels to editable possibilities](docs/assets/banner.svg)
+<p align="center">
+  <a href="https://screen-weave.vercel.app"><img alt="Live app" src="https://img.shields.io/badge/live-screen--weave.vercel.app-d8ec9b?style=for-the-badge&labelColor=0b1412"></a>
+  <a href="https://github.com/AyushPandey218/ScreenWeave/actions/workflows/checks.yml"><img alt="Checks" src="https://img.shields.io/github/actions/workflow/status/AyushPandey218/ScreenWeave/checks.yml?branch=main&style=for-the-badge&label=checks&labelColor=0b1412"></a>
+  <img alt="React + TypeScript" src="https://img.shields.io/badge/React_19-TypeScript-8fd3ff?style=for-the-badge&logo=react&logoColor=white&labelColor=0b1412">
+  <img alt="FastAPI + OpenCV" src="https://img.shields.io/badge/FastAPI-OpenCV-7ee0b0?style=for-the-badge&logo=fastapi&logoColor=white&labelColor=0b1412">
+  <img alt="Licence" src="https://img.shields.io/badge/licence-MIT-ffc861?style=for-the-badge&labelColor=0b1412">
+</p>
 
-**Turn interface screenshots into editable website foundations.**
+<p align="center">
+  <b>A screenshot is the starting point.</b><br>
+  Upload a PNG or JPEG of an interface, refine the layers it finds, and leave with HTML/CSS or a React project.
+</p>
 
-[Open ScreenWeave](https://screen-weave.vercel.app) · [Backend dashboard](https://screenweave-api.onrender.com/dashboard) · [Evaluation](docs/evaluation/README.md) · [Deployment](docs/DEPLOYMENT.md)
+<p align="center">
+  <a href="https://screen-weave.vercel.app"><b>▶ Open ScreenWeave</b></a>
+  &nbsp;·&nbsp;
+  <a href="https://screen-weave.vercel.app/examples">Examples</a>
+  &nbsp;·&nbsp;
+  <a href="https://screenweave-api.onrender.com/dashboard">Backend dashboard</a>
+  &nbsp;·&nbsp;
+  <a href="docs/evaluation/README.md">Evaluation</a>
+</p>
 
-![React](https://img.shields.io/badge/React-19-173d32?logo=react&logoColor=white)
-![TypeScript](https://img.shields.io/badge/TypeScript-5.9-173d32?logo=typescript&logoColor=white)
-![FastAPI](https://img.shields.io/badge/FastAPI-Python-173d32?logo=fastapi&logoColor=white)
-![OpenCV](https://img.shields.io/badge/OpenCV-Computer_Vision-173d32)
+<table>
+  <tr>
+    <td width="58%" valign="middle">
+      <a href="https://screen-weave.vercel.app"><img src="docs/assets/preview.webp" alt="ScreenWeave home page and editor, comparing an original screenshot with its reconstruction" width="100%"></a>
+    </td>
+    <td width="42%" valign="middle">
+      <h2>From pixels<br>to editable code.</h2>
+      <p>🧩 Text, controls, cards and images found for you<br>✏️ A visual editor to fix the details<br>📦 HTML/CSS, React or React + Tailwind out</p>
+    </td>
+  </tr>
+</table>
 
-</div>
+> Experimental reconstruction, not a pixel-perfect clone. ScreenWeave uses pretrained RapidOCR and computer-vision heuristics, and keeps you in the editing loop. **No paid inference API is needed**, and the backend runs on CPU.
 
-## A screenshot is the starting point
+---
 
-ScreenWeave reconstructs a PNG or JPEG interface, lets you refine its layers, and exports a standalone HTML/CSS or React project. It combines pretrained OCR with computer-vision heuristics and keeps a human in the editing loop.
+## ✨ Highlights
 
-**No paid inference API is required.** The backend performs inference on CPU; users do not need a local GPU.
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <h3>🧩 Reconstruct</h3>
+      Finds text, buttons, inputs, containers and photo regions, and estimates colours, corner radii, font size and one of three font families. Textured areas are kept as image crops.
+    </td>
+    <td width="50%" valign="top">
+      <h3>✏️ Refine</h3>
+      Drag, resize, align and edit every layer, with undo/redo, snapping and arrow-key nudging. Add missing elements or re-run detection on just one region.
+    </td>
+  </tr>
+  <tr>
+    <td valign="top">
+      <h3>🔍 Compare and check</h3>
+      Slide between the original and your draft, or overlay them. Quality checks highlight pixel differences, overflow and tiny text.
+    </td>
+    <td valign="top">
+      <h3>🔤 Editable text inside images</h3>
+      OCR finds lettering inside a picture, OpenCV inpainting rebuilds the background, and the words come back as separate text layers. Preview first; undo any time.
+    </td>
+  </tr>
+  <tr>
+    <td valign="top">
+      <h3>📦 Real code out</h3>
+      Download static HTML/CSS, a React + TypeScript + Vite project, or React + Tailwind. React exports share typed components such as <code>ReconstructedButton</code> and <code>ReconstructedCard</code>.
+    </td>
+    <td valign="top">
+      <h3>🔒 Your projects stay with you</h3>
+      Projects live in your browser's IndexedDB, with no account. The backend doesn't keep uploaded images, and backups are a single <code>.screenweave.json</code> file.
+    </td>
+  </tr>
+</table>
 
-> Experimental reconstruction, not a pixel-perfect clone. The current system uses pretrained RapidOCR and geometry/texture heuristics. A custom-trained UI detector is future work.
+## 🖥️ Screens
 
-## Reconstruct → refine → export
+<p align="center">
+  <img src="docs/assets/screen-home.webp" width="49%" alt="Home page with the animated reconstruction demo">
+  <img src="docs/assets/screen-editor.webp" width="49%" alt="Editor comparing the original screenshot with the draft">
+</p>
+<p align="center">
+  <img src="docs/assets/screen-examples.webp" width="49%" alt="Examples gallery with a before/after slider">
+  <img src="docs/assets/screen-projects.webp" width="49%" alt="Projects saved in the browser">
+</p>
+<p align="center"><sub>Home · Editor (compare original) · Examples gallery · Projects</sub></p>
 
-| Reconstruct | Refine | Export |
-|---|---|---|
-| Text, controls, containers and media regions | Drag, resize, align and edit layers | HTML + CSS |
-| Curves, colors and three font families | Original/draft comparison slider and overlay | React + TypeScript + Vite |
-| Whole photos and graphics | Selective region reconstruction | React + Tailwind CSS |
-| Editable lettering inside images | Preview cleanup; apply, cancel or undo | Portable project backups |
-| Optional mobile group stacking | Pixel-difference and overflow checks | Typed reusable React primitives |
-
-### Editable text inside images
-
-Select an image → **Extract editable text** → inspect the preview → **Apply extracted text**.
-
-OCR locates lettering, OpenCV inpainting estimates the background underneath, and separate text layers are added over the cleaned image. Detailed backgrounds can leave artifacts. Cancel leaves the image unchanged; Undo restores it after applying.
-
-<details>
-<summary>See the extraction preview</summary>
-
-![Image text extraction preview](docs/assets/extraction-preview.png)
-
-OCR can miss spaces or misread text; the resulting layers remain editable.
-
-</details>
-
-### Responsive foundations
-
-Enable **Responsive export → Stack groups on mobile**, then open **Preview screen sizes**. Below 640 px, inferred groups stack vertically; their internal contents scale proportionally. HTML, React and Tailwind exports share this behavior.
-
-This does not recover the original site's responsive rules. Review grouping and text readability, then refine the generated CSS before publishing.
-
-### React you can extend
-
-Exports include `src/components.tsx` with typed `ReconstructedButton`, `ReconstructedInput`, `ReconstructedText`, `ReconstructedImage` and `ReconstructedCard` components. Instances share these primitives; the button accepts an `onClick` handler. Composite component discovery and business logic are not inferred.
-
-## Try the gallery
-
-[Explore six examples](https://screen-weave.vercel.app/examples): a login, pricing cards, product page, dashboard, profile and illustrated banner. Compare reference designs with actual saved drafts, filter by category, and open an editable copy with a suggested first edit. [How the previews are generated](docs/EXAMPLES.md).
-
-## How it works
+## ⚙️ How it works
 
 ```mermaid
 flowchart LR
@@ -75,9 +103,15 @@ flowchart LR
     I --> G
 ```
 
-Projects are stored in IndexedDB on the current browser/device. The backend processes uploaded images without writing them to persistent application storage. Temporary export files are cleaned up after packaging. Its public dashboard shows aggregate diagnostics, not private images or logs.
+| Step | What happens |
+|---|---|
+| **Read the text** | RapidOCR (ONNX Runtime, CPU) finds words and their boxes. |
+| **Find the shapes** | OpenCV edges and contours are fitted as rounded rectangles or ellipses; photos and textured areas become image crops. |
+| **Name the parts** | Heuristics decide what each box is: a container holds other boxes, a box with one centred label is a button, and so on. |
+| **Edit** | Everything lands in a versioned layout JSON that the editor changes; `/render` turns it back into all three exports. |
+| **Responsive (optional)** | **Stack groups on mobile** stacks inferred groups below 640 px in every export. It doesn't recover the original site's own rules. |
 
-## Measured results
+## 📏 Measured results
 
 ![Visual-error and processing-time comparison](docs/evaluation/comparison.png)
 
@@ -88,30 +122,49 @@ Exploratory results on **six synthetic screenshots**, compared with baseline com
 | Mean per-case RGB MAE, 0–255 ↓ | 23.953 | 7.092 |
 | Mean per-case median reconstruction time, seconds | 2.466 | 2.542 |
 
-Most of the visual-error reduction comes from preserving textured image regions. Login and rounded-control errors were unchanged. Three timing runs per case exclude exports, network latency and hosted startup.
+Most of the improvement comes from keeping textured image regions. Login and rounded-control errors were unchanged. Three timing runs per case exclude exports, network latency and hosted start-up.
 
-**These are development fixtures, not a held-out real-world accuracy benchmark.** They do not establish model accuracy, generalization or production latency. Optional text extraction and responsive stacking were not enabled in this comparison.
+**These are development fixtures, not a held-out real-world benchmark.** They don't establish model accuracy, generalisation or production latency. Text extraction and responsive stacking were off for this comparison. [Methodology](docs/evaluation/README.md) · [CSV](docs/evaluation/results.csv) · [Raw data](docs/evaluation/results.json) · [Visual examples](docs/evaluation/visual-comparison.png)
 
-[Methodology and reproduction](docs/evaluation/README.md) · [CSV](docs/evaluation/results.csv) · [Raw measurements](docs/evaluation/results.json) · [Visual examples](docs/evaluation/visual-comparison.png)
+## 🚀 Try it
 
-## Run locally
+1. Open **[screen-weave.vercel.app](https://screen-weave.vercel.app)** — no account needed.
+2. Upload a screenshot (or paste one with Ctrl/⌘+V), or start from one of the [six examples](https://screen-weave.vercel.app/examples).
+3. Fix what it got wrong in the editor, then open **Export** for HTML/CSS, React or React + Tailwind.
 
-Requirements: Python 3.12 and Node.js 20.19+ or 22.12+.
+Clear, simple screens work best: forms, cards, readable text and visible borders. The free backend can sleep when idle, so the first request may take a little longer.
+
+## 🛠️ Built with (all free)
+
+| Part | Tool |
+|---|---|
+| Frontend | React 19 + TypeScript 5.9 + Vite 7, custom CSS, projects in IndexedDB |
+| Backend | Python 3.12, FastAPI, Uvicorn |
+| Vision | RapidOCR on ONNX Runtime (CPU), OpenCV, Pillow |
+| Exports | Generated HTML/CSS, React + TypeScript + Vite, React + Tailwind CSS 4 |
+| Hosting | Vercel (frontend) and Render (backend, Docker) |
+
+## ⚠️ Practical limits
+
+- PNG/JPEG up to 5 MiB and 4 megapixels; one reconstruction runs at a time.
+- Up to 500 editable elements; large embedded images may be downscaled.
+- Text recognition, fonts, image boundaries and component types are estimates.
+- Inpainting can damage busy backgrounds, so preview before applying.
+- Clearing browser data removes local projects; download backups to keep them.
+- Exports give you the appearance, not sign-in, payments or backend logic.
+
+## 👩‍💻 Develop
+
+Needs Python 3.12 and Node.js 20.19+ or 22.12+.
 
 ```bash
 git clone https://github.com/AyushPandey218/ScreenWeave.git
 cd ScreenWeave
 python -m venv .venv
-```
-
-Activate with `.venv\Scripts\activate` on Windows or `source .venv/bin/activate` on macOS/Linux.
-
-```bash
+# Windows: .venv\Scripts\activate   ·   macOS/Linux: source .venv/bin/activate
 pip install -r backend/requirements-ocr.txt
 python -m uvicorn app.main:app --app-dir backend --host 127.0.0.1 --port 8000
 ```
-
-Linux also needs OpenCV system libraries and Liberation fonts; see [Dockerfile](backend/Dockerfile). Matching uses Arial/Times/Courier on Windows and Liberation equivalents on Linux.
 
 In another terminal:
 
@@ -121,17 +174,10 @@ npm ci
 npm run dev
 ```
 
-The frontend defaults to `http://127.0.0.1:8000`. Copy `frontend/.env.example` to `frontend/.env` to change `VITE_API_URL`.
+The frontend uses `http://127.0.0.1:8000` by default; copy `frontend/.env.example` to `frontend/.env` to change `VITE_API_URL`. Linux also needs the OpenCV system libraries and Liberation fonts (see the [Dockerfile](backend/Dockerfile)).
 
-## Deployment
-
-- **Vercel:** root `frontend`; build `npm run build`; output `dist`; set `VITE_API_URL` before building.
-- **Render:** use `render.yaml` and the backend Dockerfile; set `ALLOWED_ORIGINS` to your exact frontend origin without a trailing slash.
-- **Backend routes:** `/health`, `/dashboard`, `/docs`, `/reconstruct`, `/render`, `/extract-text`.
-
-See the [deployment guide](docs/DEPLOYMENT.md). An idle hosted service may take time to wake up; availability depends on provider limits and terms.
-
-## Development
+<details>
+<summary><b>Tests</b></summary>
 
 ```bash
 pip install httpx
@@ -139,27 +185,37 @@ python -m unittest discover -s backend -p "test_*.py"
 npm --prefix frontend run build
 ```
 
-[Contributing and browser tests](CONTRIBUTING.md) · [Evaluation scripts](scripts)
+Browser tests and contribution notes: [`CONTRIBUTING.md`](CONTRIBUTING.md). Evaluation scripts: [`scripts/`](scripts).
+</details>
+
+<details>
+<summary><b>Deployment</b></summary>
+
+- **Vercel:** root `frontend`, build `npm run build`, output `dist`; set `VITE_API_URL` before building.
+- **Render:** use `render.yaml` and the backend Dockerfile; set `ALLOWED_ORIGINS` to your exact frontend origin, without a trailing slash.
+- **Backend routes:** `/health`, `/dashboard`, `/docs`, `/reconstruct`, `/render`, `/extract-text`.
+
+Full guide: [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md).
+</details>
+
+<details>
+<summary><b>Project layout</b></summary>
 
 ```text
-backend/             API, OCR, detection and exporters
-frontend/            Editor, local projects and quality checks
-scripts/             Evaluation and chart generation
-tests/fixtures/      Synthetic screenshots
-docs/                Deployment notes and measured results
+backend/        API, OCR, detection and exporters
+frontend/       Editor, local projects and quality checks
+scripts/        Evaluation and chart generation
+tests/fixtures/ Synthetic screenshots
+docs/           Deployment notes and measured results
 ```
+</details>
 
-## Practical limits
+## 🔭 Research direction
 
-- PNG/JPEG: at most 5 MiB and 4 megapixels. Inference jobs are serialized.
-- Up to 500 editable elements. Large embedded assets may be downscaled.
-- Recognition, fonts, image boundaries and component types are estimates.
-- Inpainting may damage background detail. Preview before applying.
-- Clearing browser data removes local projects; download backups for portability.
-- Generated code provides appearance, not authentication, payments or application backend logic.
+Next: an annotated real-world screenshot set split by unseen template family; component precision/recall/IoU; OCR character error rate; and human correction effort. A lightweight trained UI detector and learned background cleanup remain future work. Training curves will be reported only after an actual training experiment.
 
-## Research direction
+## 📄 Licence
 
-Next: an annotated real-world screenshot set split by unseen template family, component precision/recall/IoU, OCR character error rate, and human correction effort. A lightweight trained UI detector and learned background cleanup remain future work. Training curves will be reported only after an actual training experiment.
+[MIT](LICENSE).
 
-Built by **Ayush Pandey** · [GitHub](https://github.com/AyushPandey218)
+<p align="center"><sub>ScreenWeave · FROM PIXELS TO EDITABLE CODE · built by <a href="https://github.com/AyushPandey218">Ayush Pandey</a></sub></p>
