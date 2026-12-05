@@ -64,6 +64,11 @@ def score(dataset, backend, threshold, render_dir=None):
     confusion = {t: {p: 0 for p in TYPES + ["missed"]} for t in TYPES}
     ious, offsets, size_errors, text_scores, colour_errors, seconds, pages = [], [], [], [], [], [], []
     family_hits, weight_hits = [], []
+    tag_hits, heading = [], {"truth": 0, "predicted": 0, "correct": 0}
+    try:
+        from app.semantics import structure  # noqa: E402
+    except ImportError:  # older backends have no semantic markup
+        structure = None
     for truth_file in sorted(Path(dataset).glob("page-*.json")):
         truth = json.loads(truth_file.read_text())
         start = time.perf_counter()
@@ -71,6 +76,10 @@ def score(dataset, backend, threshold, render_dir=None):
         seconds.append(time.perf_counter() - start)
         gt, pred = truth["elements"], layout["elements"]
         pairs = pair(gt, pred, threshold)
+        tags = structure(layout)[0] if structure else {}
+        is_heading = lambda tag: tag in ("h1", "h2", "h3")
+        heading["truth"] += sum(is_heading(e.get("tag")) for e in gt if e["type"] == "text")
+        heading["predicted"] += sum(is_heading(tags.get(e["id"])) for e in pred if e["type"] == "text")
         if render_dir:
             document, css = export(layout)
             (render_dir / f"{truth['name']}.html").write_text(document.replace('<link rel="stylesheet" href="styles.css">', '<style>' + css + '</style>'))
@@ -94,6 +103,9 @@ def score(dataset, backend, threshold, render_dir=None):
                 per_type[t["type"]]["correct"] += 1
             if t["type"] in ("text", "button", "input") and label_of(t):
                 text_scores.append(difflib.SequenceMatcher(None, label_of(t).lower(), label_of(p).lower()).ratio())
+            if t["type"] == "text" and p["type"] == "text" and t.get("tag"):
+                tag_hits.append(tags.get(p["id"], "div") == t["tag"])
+                heading["correct"] += is_heading(t["tag"]) and is_heading(tags.get(p["id"]))
             if t["type"] == "text" and p["type"] == "text":
                 if p.get("font_size"):
                     size_errors.append(abs(t["font_size"] - p["font_size"]))
@@ -121,6 +133,7 @@ def score(dataset, backend, threshold, render_dir=None):
                     "found_recall": round(totals["found"] / max(1, totals["truth"]), 3)},
         "per_type": {t: {**prf(v["correct"], v["truth"], v["predicted"]), **v} for t, v in per_type.items()},
         "confusion": confusion,
+        "semantics": {"tag_correct": mean(tag_hits), "headings": prf(heading["correct"], heading["truth"], heading["predicted"])},
         "boxes": {"mean_iou": mean(ious), "mean_edge_error_px": mean(offsets)},
         "text": {"label_similarity": mean(text_scores), "font_size_error_px": mean(size_errors), "colour_error_0_255": mean(colour_errors),
                  "font_family_correct": mean(family_hits), "font_weight_correct": mean(weight_hits)},
@@ -205,6 +218,8 @@ def report(result, label, previous=None):
              f"| Font family correct | {result['text'].get('font_family_correct')}{delta(['text', 'font_family_correct'])} |",
              f"| Font weight correct | {result['text'].get('font_weight_correct')}{delta(['text', 'font_weight_correct'])} |",
              f"| Seconds per page (median) | {result['seconds_per_page']['median']} |",
+             *([f"| Text tag correct (h1-h3, p, a, div) | {result['semantics']['tag_correct']}{delta(['semantics', 'tag_correct'])} |",
+                f"| Headings precision / recall | {result['semantics']['headings']['precision']} / {result['semantics']['headings']['recall']} |"] if result.get('semantics', {}).get('tag_correct') is not None else []),
              *([f"| Rendered page pixel error (0-255) | {result['visual']['page_pixel_error']}{delta(['visual', 'page_pixel_error'])} |",
                 f"| Rendered text offset (px) | {result['visual']['text_offset_px']}{delta(['visual', 'text_offset_px'])} |",
                 f"| Rendered text size error (px) | {result['visual']['text_size_error_px']}{delta(['visual', 'text_size_error_px'])} |"] if 'visual' in result else []),

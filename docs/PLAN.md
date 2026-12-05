@@ -77,11 +77,11 @@ Accuracy
 7. Render, compare and auto-correct each element against the screenshot. *(done: metric-based placement, measured by rendering)*
 
 Code output
-1. Semantic HTML (headings, nav, lists).
-2. Vue, Svelte and Next.js exports.
-3. Open in StackBlitz.
-4. Dark mode version.
+1. Semantic HTML (headings, nav, lists). *(done)*
+2. Vue, Svelte and Next.js exports. *(done)*
+3. Open in StackBlitz. *(done)*
+4. Dark mode version. *(done)*
 
 Editor
-- Right-click a layer to detect it again.
-- Short first-time tour.
+- Right-click a layer to detect it again. *(done)*
+- Short first-time tour. *(done)*

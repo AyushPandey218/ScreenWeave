@@ -51,7 +51,7 @@ export default function ReconstructionLoading({source, name, elapsed, saving, on
         <li className={saving ? 'complete' : 'current'} aria-current={!saving ? 'step' : undefined}><span>{saving ? '✓' : <i className="spinner"/>}</span><div><strong>Create editable draft</strong><small>Text, controls, and layout</small></div></li>
         <li className={saving ? 'current' : ''} aria-current={saving ? 'step' : undefined}><span>{saving ? <i className="spinner"/> : '3'}</span><div><strong>Open your workspace</strong><small>Save locally, then start editing</small></div></li>
       </ol>
-      <div className="weave-tip"><span aria-hidden="true">✦</span><p><strong>Make it yours next.</strong> You’ll be able to move elements, adjust corners and colors, and export your draft as React or HTML.</p></div>
+      <div className="weave-tip"><span aria-hidden="true">✦</span><p><strong>Make it yours next.</strong> You’ll be able to move elements, adjust corners and colors, and export your draft as HTML or a React, Vue, Svelte or Next.js project.</p></div>
       <div className="weave-loading-footer">
         <span className="weave-elapsed" aria-live="off">{Math.floor(elapsed / 60)}:{String(elapsed % 60).padStart(2, '0')} elapsed</span>
         <button autoFocus onClick={onCancel} disabled={saving}>Cancel reconstruction</button>

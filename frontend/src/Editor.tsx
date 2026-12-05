@@ -1,10 +1,15 @@
 import {useCallback, useEffect, useMemo, useRef, useState, type PointerEvent} from 'react';
 import {examples} from './examples';
 import ImageTextExtraction from './ImageTextExtraction';
-import ExportMenu from './ExportMenu';
+import ExportMenu, {EXPORT_NAMES, type ExportKind} from './ExportMenu';
+import {openStackBlitzWindow, postToStackBlitz} from './stackblitz';
+
+const DARK_MEDIA = '@media (prefers-color-scheme: dark){';
 import QualityCheck from './QualityCheck';
 import RegionReconstruction from './RegionReconstruction';
-import {mergeRegion} from './region';
+import {mergeRegion, type Region} from './region';
+import LayerMenu from './editor/LayerMenu';
+import Tour, {tourSeen} from './editor/Tour';
 import {downloadBackup} from './projectBackup';
 import {prepareImage} from './InsertTools';
 import {notify} from './Notifications';
@@ -45,11 +50,18 @@ export default function Editor({project}: {project: Project}) {
 
   // Workspace
   const [mode, setMode] = useState<Mode>('design');
+  const [previewDark, setPreviewDark] = useState(false);
+  // First-time tour: opens once the first preview is on screen, unless it was finished or skipped before.
+  const [tourOpen, setTourOpen] = useState(false);
+  const tourChecked = useRef(false);
   const [tab, setTab] = useState<Tab>('style');
   const [codeTab, setCodeTab] = useState<'html' | 'css'>('html');
   const [layersOpen, setLayersOpen] = useState(() => window.innerWidth > 900);
   const [inspectorOpen, setInspectorOpen] = useState(() => window.innerWidth > 900);
   const [regionOpen, setRegionOpen] = useState(false);
+  // Right-click menu, and a region to detect again that it hands to the region tool.
+  const [menu, setMenu] = useState<{id: string; x: number; y: number} | null>(null);
+  const [redetect, setRedetect] = useState<{region: Region; key: number} | null>(null);
   const [zoom, setZoom] = useState<number | null>(null), [size, setSize] = useState({width: 800, height: 600});
   const [compare, setCompare] = useState(false), [compareMode, setCompareMode] = useState<'slider' | 'overlay'>('slider'), [opacity, setOpacity] = useState(50);
   const [heatmap, setHeatmap] = useState<string | null>(null), [showHeatmap, setShowHeatmap] = useState(true);
@@ -160,6 +172,21 @@ export default function Editor({project}: {project: Project}) {
     commit({...draft, elements: [...draft.elements, copy]});
     setSelected(copy.id);
   }
+  function openMenu(id: string, x: number, y: number) {
+    setSelected(id); setMenu({id, x, y});
+  }
+  /** Re-run detection on the screenshot under one layer, with a small margin, and preview the result. */
+  function detectAgain(id: string) {
+    const e = draft.elements.find(item => item.id === id);
+    if (!e) return;
+    const pad = 6, W = draft.viewport.width, H = draft.viewport.height;
+    let x = Math.max(0, Math.floor(e.x - pad)), y = Math.max(0, Math.floor(e.y - pad));
+    let right = Math.min(W, Math.ceil(e.x + e.width + pad)), bottom = Math.min(H, Math.ceil(e.y + e.height + pad));
+    // The detector needs at least 16 × 16 pixels.
+    if (right - x < 16) { x = Math.max(0, Math.min(x, W - 16)); right = Math.min(W, x + 16); }
+    if (bottom - y < 16) { y = Math.max(0, Math.min(y, H - 16)); bottom = Math.min(H, y + 16); }
+    setMode('design'); setRedetect({region: {x, y, width: right - x, height: bottom - y}, key: Date.now()}); setRegionOpen(true);
+  }
   function add(type: string, image: Partial<Element> = {}) {
     if (draft.elements.length >= MAX_ELEMENTS) { notify('This project already has 500 layers.'); return; }
     const preferredWidth = image.width ?? (type === 'container' ? 320 : type === 'text' ? 200 : 240);
@@ -207,11 +234,11 @@ export default function Editor({project}: {project: Project}) {
     try { downloadBackup({...project, layout: draft}); notify('Editable project backup download requested.'); }
     catch (e) { setSaveError(e instanceof Error ? e.message : 'Could not create backup.'); }
   }
-  async function download(kind: 'html' | 'react' | 'tailwind') {
+  async function download(kind: ExportKind) {
     if (exporting) return;
     setExporting(true);
     try {
-      const full = await apiRequest('/render', JSON.stringify(draft), 'application/json');
+      const full = await apiRequest('/render?only=' + kind, JSON.stringify(draft), 'application/json');
       const data = full.exports[kind];
       if (!data) throw new Error('This export is not available.');
       const bytes = Uint8Array.from(atob(data), c => c.charCodeAt(0));
@@ -219,9 +246,25 @@ export default function Editor({project}: {project: Project}) {
       const a = document.createElement('a');
       a.href = url; a.download = 'screenweave-' + kind + '.zip'; a.click();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
-      notify(kind === 'tailwind' ? 'React + Tailwind download requested.' : kind === 'react' ? 'React project download requested.' : 'HTML / CSS download requested.');
+      notify(EXPORT_NAMES[kind] + ' download requested.');
     } catch (e) {
       notify(e instanceof Error ? e.message : 'Export failed. Try again shortly.');
+    } finally { setExporting(false); }
+  }
+
+  async function openOnline(kind: ExportKind) {
+    if (exporting) return;
+    const win = openStackBlitzWindow();
+    if (!win) { notify('Your browser blocked the new tab. Allow pop-ups for this site, then try again.'); return; }
+    setExporting(true);
+    try {
+      const full = await apiRequest('/render?files=true&only=' + kind, JSON.stringify(draft), 'application/json');
+      if (!full.files) throw new Error('This project could not be prepared.');
+      postToStackBlitz(kind, project.name, full.files);
+      notify(EXPORT_NAMES[kind] + ' opened in StackBlitz.');
+    } catch (e) {
+      win.close();
+      notify(e instanceof Error ? e.message : 'Could not open StackBlitz. Try again shortly.');
     } finally { setExporting(false); }
   }
 
@@ -295,7 +338,16 @@ export default function Editor({project}: {project: Project}) {
   }
   function cancel() { gesture.current = null; setMotion(null); }
 
-  const srcDoc = result?.html.replace('<link rel="stylesheet" href="styles.css">', `${PREVIEW_CSP}<style>${result.css}</style>`);
+  useEffect(() => {
+    if (!result || tourChecked.current) return;
+    tourChecked.current = true;
+    if (!tourSeen()) setTourOpen(true);
+  }, [result]);
+
+  // Dark preview: the export's dark rules apply when the visitor's system prefers dark; here they apply on request.
+  const showDark = previewDark && !!draft.dark_mode;
+  const previewCss = result ? (showDark ? result.css.replace(DARK_MEDIA, '@media all{') : result.css) : '';
+  const srcDoc = result?.html.replace('<link rel="stylesheet" href="styles.css">', `${PREVIEW_CSP}<style>${previewCss}</style>`);
   const handle = motion?.id === selected ? motion : chosen;
   const similarCount = chosen ? similarTo(draft, chosen).length : 0;
   const saveLabel = saveError ? 'Not saved' : saved ? 'Saved on this device' : 'Saving…';
@@ -319,12 +371,14 @@ export default function Editor({project}: {project: Project}) {
         </button>)}
       </div>
       <div className="sw-top-right">
+        <button className="sw-icon-btn sw-tour-btn" title="Show the editor tour" aria-label="Show the editor tour" onClick={() => { setMenu(null); setTourOpen(true); }}>?</button>
         <button className="sw-icon-btn" title="Undo (Ctrl Z)" aria-label="Undo" disabled={!past.length} onClick={undo}>↶</button>
         <button className="sw-icon-btn" title="Redo (Ctrl Shift Z)" aria-label="Redo" disabled={!future.length} onClick={redo}>↷</button>
-        <ExportMenu disabled={exporting} tailwind onDownload={kind => void download(kind)} onBackup={backup}/>
+        <ExportMenu disabled={exporting} tailwind onDownload={kind => void download(kind)} onBackup={backup} onOpenOnline={kind => void openOnline(kind)}/>
       </div>
     </header>
 
+    {tourOpen && <Tour onClose={() => setTourOpen(false)}/>}
     {guide && showGuide && <div className="sw-banner example-guidance"><span><strong>Try this first</strong> {guide.task}</span><button aria-label="Dismiss example guidance" onClick={() => setShowGuide(false)}>×</button></div>}
     {(error || saveError) && <div className="sw-banner bad" role="alert">{error || saveError}{error && <button onClick={() => setRetry(r => r + 1)}>Retry preview</button>}</div>}
 
@@ -338,12 +392,19 @@ export default function Editor({project}: {project: Project}) {
         <button className="sw-tool" aria-label="Add image" title="Add image" onClick={() => fileInput.current?.click()}><Icon d="M3 5h18v14H3zM3 16l5-5 4 4 3-3 6 6"/></button>
         <input ref={fileInput} hidden type="file" accept="image/png,image/jpeg" aria-label="Image to insert" onChange={e => { void addImage(e.target.files?.[0]); e.target.value = ''; }}/>
         <span className="sw-rail-gap"/>
-        <button className={'sw-tool' + (regionOpen ? ' on' : '')} aria-pressed={regionOpen} aria-label="Reconstruct region" title="Re-detect one area" onClick={() => { setRegionOpen(!regionOpen); setMode('design'); }}><Icon d="M4 8V4h4M20 8V4h-4M4 16v4h4M20 16v4h-4M9 12h6"/></button>
+        <button className={'sw-tool' + (regionOpen ? ' on' : '')} aria-pressed={regionOpen} aria-label="Reconstruct region" title="Re-detect one area" onClick={() => { setRedetect(null); setRegionOpen(!regionOpen); setMode('design'); }}><Icon d="M4 8V4h4M20 8V4h-4M4 16v4h4M20 16v4h-4M9 12h6"/></button>
         <button className={'sw-tool sw-rail-end' + (layersOpen ? ' on' : '')} aria-pressed={layersOpen} aria-label="Show layers" title="Layers" onClick={() => setLayersOpen(!layersOpen)}><Icon d="M12 3l9 5-9 5-9-5zM3 13l9 5 9-5"/></button>
         <button className={'sw-tool' + (inspectorOpen ? ' on' : '')} aria-pressed={inspectorOpen} aria-label="Show properties" title="Properties" onClick={() => setInspectorOpen(!inspectorOpen)}><Icon d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0M16 4v4M10 10v4M18 16v4"/></button>
       </nav>
 
-      {layersOpen && <LayerTree layout={draft} selected={selected} onSelect={id => { setSelected(id); if (!inspectorOpen && window.innerWidth > 900) setInspectorOpen(true); }} source={project.source}/>}
+      {layersOpen && <LayerTree layout={draft} selected={selected} onSelect={id => { setSelected(id); if (!inspectorOpen && window.innerWidth > 900) setInspectorOpen(true); }} onMenu={openMenu} source={project.source}/>}
+      {menu && chosen && chosen.id === menu.id && <LayerMenu x={menu.x} y={menu.y} title={'Layer: ' + (chosen.text || chosen.placeholder || TYPE_LABELS[chosen.type] || chosen.type).slice(0, 40)} onClose={() => setMenu(null)} items={[
+        {label: 'Detect again', hint: 'Preview first', run: () => detectAgain(chosen.id)},
+        {label: 'Duplicate', hint: 'Ctrl D', disabled: draft.elements.length >= MAX_ELEMENTS, run: duplicate},
+        {label: 'Bring to front', run: () => order('front')},
+        {label: 'Send to back', run: () => order('back')},
+        {label: 'Delete', hint: 'Del', danger: true, run: remove},
+      ]}/>}
 
       <main className="sw-stage" id="workspace">
         {mode === 'code' ? <section className="sw-code" aria-label="Generated code">
@@ -354,7 +415,8 @@ export default function Editor({project}: {project: Project}) {
           <pre><code>{result ? (codeTab === 'html' ? result.html : result.css) : 'Generating code…'}</code></pre>
         </section> : <div className="sw-canvas" ref={canvas}>
           {regionOpen && <div className="sw-region-float">
-            <RegionReconstruction source={project.source} layout={draft} scale={scale} artboard={artboard} open onClose={() => setRegionOpen(false)}
+            <RegionReconstruction key={redetect?.key ?? 'tool'} initialRegion={redetect?.region} autoStart={!!redetect}
+              source={project.source} layout={draft} scale={scale} artboard={artboard} open onClose={() => { setRegionOpen(false); setRedetect(null); }}
               onApply={(region, patch) => { commit(mergeRegion(draft, region, patch)); setSelected(''); notify('Region updated. Undo restores the previous elements.'); }}/>
           </div>}
           <div className="sw-holder" style={{minWidth: draft.viewport.width * scale + 96, minHeight: draft.viewport.height * scale + 120}}>
@@ -369,13 +431,16 @@ export default function Editor({project}: {project: Project}) {
                 return <button key={e.id}
                   className={'element-hit' + (selected === e.id ? ' selected' : '') + (mode === 'review' && needsReview(e) ? ' unsure' : '')}
                   aria-label={`Select ${e.type} ${e.text || e.placeholder || e.id}`}
-                  onClick={() => setSelected(e.id)} onPointerDown={event => start(event, element)} onPointerMove={move} onPointerUp={finish} onPointerCancel={cancel}
+                  onClick={() => setSelected(e.id)} aria-haspopup="menu"
+                  onContextMenu={event => { event.preventDefault(); openMenu(e.id, event.clientX, event.clientY); }}
+                  onKeyDown={event => { if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) { event.preventDefault(); const box = event.currentTarget.getBoundingClientRect(); openMenu(e.id, box.left, box.bottom); } }}
+                  onPointerDown={event => start(event, element)} onPointerMove={move} onPointerUp={finish} onPointerCancel={cancel}
                   style={{left: e.x * scale, top: e.y * scale, width: e.width * scale, height: e.height * scale}}/>;
               })}
               {handle && mode === 'design' && <button className="resize-handle" aria-label="Resize selected element"
                 style={{left: (handle.x + handle.width) * scale - 5, top: (handle.y + handle.height) * scale - 5}}
                 onPointerDown={e => start(e, chosen!, true)} onPointerMove={move} onPointerUp={finish} onPointerCancel={cancel}/>}
-              {chosen && handle && mode === 'design' && !motion && !compare && <div className="sw-float" role="toolbar" aria-label="Quick edits"
+              {chosen && handle && mode === 'design' && !motion && !compare && !regionOpen && <div className="sw-float" role="toolbar" aria-label="Quick edits"
                 style={{left: Math.max(0, Math.min(handle.x * scale, draft.viewport.width * scale - 340)), top: handle.y * scale > 52 ? handle.y * scale - 48 : (handle.y + handle.height) * scale + 10}}>
                 <select aria-label="Quick element type" value={chosen.type} onChange={e => setType([chosen.id], e.target.value)}>
                   {['text', 'button', 'input', 'container', ...(chosen.src ? ['image'] : [])].map(t => <option key={t} value={t}>{TYPE_LABELS[t]}</option>)}
@@ -403,6 +468,10 @@ export default function Editor({project}: {project: Project}) {
               <span>{compareMode === 'slider' ? 'Draft' : 'Original'}</span>
             </label>
           </>}
+          {draft.dark_mode && <div className="sw-segment sw-scheme" role="group" aria-label="Preview colour scheme">
+            <button aria-pressed={!showDark} onClick={() => setPreviewDark(false)}>Light</button>
+            <button aria-pressed={showDark} onClick={() => setPreviewDark(true)}>Dark</button>
+          </div>}
           {heatmap && <label className="sw-check"><input type="checkbox" checked={showHeatmap} onChange={e => setShowHeatmap(e.target.checked)}/>Highlight differences</label>}
           <span className="sw-status" role="status"><span className={'sw-dot' + (pending || exporting ? ' busy' : error ? ' bad' : '')}/>{exporting ? 'Preparing export…' : pending ? 'Updating preview…' : error ? 'Preview unavailable' : 'Preview up to date'}</span>
           <span className="sw-dim">{draft.viewport.width} × {draft.viewport.height}</span>
@@ -428,9 +497,25 @@ export default function Editor({project}: {project: Project}) {
                 <strong>Needs a check</strong>
                 {reviewQueue.length ? <><p className="sw-muted">{reviewQueue.length} {reviewQueue.length === 1 ? 'layer was' : 'layers were'} detected with low confidence.</p><button onClick={() => setMode('review')}>Start review</button></> : <p className="sw-muted">Nothing flagged.</p>}
               </div>
-            </div> : !chosen ? <div className="sw-tab-body sw-empty">
-              <strong>Nothing selected</strong>
-              <p className="sw-muted">Click a part of the page or a layer to edit it. Use the tools on the left to add new layers.</p>
+            </div> : !chosen ? <div className="sw-tab-body">
+              <div className="sw-empty">
+                <strong>Nothing selected</strong>
+                <p className="sw-muted">Click a part of the page or a layer to edit it. Use the tools on the left to add new layers.</p>
+              </div>
+              <div className="sw-card sw-page-settings">
+                <strong>Page</strong>
+                <label className="sw-check"><input type="checkbox" aria-label="Add a dark mode version" checked={!!draft.dark_mode}
+                  onChange={e => { commit({...draft, dark_mode: e.target.checked || undefined}); setPreviewDark(e.target.checked); }}/>Add a dark mode version</label>
+                <p className="sw-muted">Exports switch to dark colours when the visitor's device is set to dark. ScreenWeave works the colours out from yours, keeping text readable; change any of them on a selected layer.</p>
+                {draft.dark_mode && result?.dark?.already_dark && <p className="sw-note">This design is already dark, so its dark version keeps the same colours. Change them on each layer if you want a different look.</p>}
+                {draft.dark_mode && result?.dark && <div className="sw-field sw-dark-field"><span>Dark page colour</span>
+                  <div className="sw-swatches">
+                    <input type="color" aria-label="Dark page colour" value={result.dark.page} onChange={e => commit({...draft, dark_background: e.target.value})}/>
+                    <code>{result.dark.page.toUpperCase()}</code>
+                    {draft.dark_background ? <button className="sw-link" onClick={() => commit({...draft, dark_background: null})}>Use automatic</button> : <span className="sw-muted">Automatic</span>}
+                  </div>
+                </div>}
+              </div>
             </div> : <>
               <div className="sw-actions">
                 <span className="sw-kind">{TYPE_LABELS[chosen.type] ?? chosen.type}</span>
@@ -439,7 +524,7 @@ export default function Editor({project}: {project: Project}) {
                 <button className="danger" onClick={remove}>Delete</button>
               </div>
               {tab === 'style'
-                ? <StyleTab layout={draft} element={chosen} onChange={patch => change(patch)} onApplyToSimilar={applyToSimilar} onRetype={type => setType([chosen.id], type)}>
+                ? <StyleTab layout={draft} element={chosen} dark={result?.dark?.elements[chosen.id]} onChange={patch => change(patch)} onApplyToSimilar={applyToSimilar} onRetype={type => setType([chosen.id], type)}>
                   {chosen.type === 'image' && chosen.src && <ImageTextExtraction key={chosen.id + chosen.src.length} image={chosen} onApply={patch => {
                     if (draft.elements.length + patch.elements.length - 1 > MAX_ELEMENTS) { notify('Too many elements. Remove some layers first.'); return; }
                     const sx = chosen.width / patch.viewport.width, sy = chosen.height / patch.viewport.height;

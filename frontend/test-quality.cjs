@@ -2,7 +2,7 @@ const {chromium}=require(process.argv[2]||'playwright');
 const assert=require('node:assert/strict'),path=require('node:path');
 process.chdir(path.resolve(__dirname,'..'));
 (async()=>{const b=await chromium.launch({channel:process.env.PW_CHANNEL||'msedge',headless:true});try{
- const p=await b.newPage({viewport:{width:1440,height:1000}}),errors=[];
+ const p=await b.newPage({viewport:{width:1440,height:1000}}),errors=[];await p.addInitScript(()=>{try{localStorage.setItem('sw-tour-seen','1')}catch{}});/* The first-time tour has its own test. */
  p.on('pageerror',e=>errors.push(e.message));
  await p.goto('http://127.0.0.1:5173/new?example=rounded');await p.locator('.upload-preview').waitFor();await p.getByRole('button',{name:'Create project →',exact:true}).click();
  const ready=()=>p.getByRole('status').filter({hasText:'Preview up to date'}).waitFor({timeout:120000});await ready();

@@ -1,6 +1,7 @@
 """Static Tailwind utility classes so Vite can discover every generated style."""
 import json
 
+from app.darkmode import dark_colours
 from app.fonts import css_stack
 
 
@@ -9,6 +10,8 @@ def apply_tailwind(layout, files):
         return f"{float(value):g}px"
 
     classes = {}
+    # Tailwind's dark: variant follows the visitor's system setting, like the CSS export.
+    dark = dark_colours(layout) if layout.get('dark_mode') else None
     for e in layout["elements"]:
         # Tailwind arbitrary values use underscores for spaces and single quotes inside classes.
         font = css_stack(e.get('font_family')).replace('"', "'").replace(' ', '_')
@@ -31,6 +34,12 @@ def apply_tailwind(layout, files):
             if e["type"] == "input":
                 rules += [f"[font:{px(e.get('font_size', 16))}_{font}]", f"text-[{e.get('color', '#172554')}]", "px-[12px]",
                           f"placeholder:text-[{e.get('color', '#64748b')}]"]
+        if dark:
+            values = dark['elements'].get(e['id'], {})
+            rules += [f"dark:bg-[{values['background']}]"] if 'background' in values else []
+            rules += [f"dark:border-[{values['border']}]"] if 'border' in values else []
+            if 'color' in values:
+                rules += [f"dark:text-[{values['color']}]"] + ([f"dark:placeholder:text-[{values['color']}]"] if e['type'] == 'input' else [])
         classes[e["id"]] = " ".join(rules)
     page = f"relative w-[{px(layout['viewport']['width'])}] h-[{px(layout['viewport']['height'])}]"
     files["src/classes.ts"] = "export const elementClasses: Record<string, string> = " + json.dumps(classes, indent=2) + ";\nexport const pageClasses = " + json.dumps(page) + ";\n"
@@ -38,7 +47,8 @@ def apply_tailwind(layout, files):
         'import layout from "./layout.json";', 'import layout from "./layout.json";\nimport {elementClasses, pageClasses} from "./classes";'
     ).replace('id={element.id}', 'id={element.id} className={elementClasses[element.id]}').replace('className="page"', 'className={pageClasses}')
     # Keep native control defaults consistent with the plain CSS export.
-    files["src/styles.css"] = '@import "tailwindcss/theme.css" layer(theme);\n@import "tailwindcss/utilities.css" layer(utilities);\n@source "./classes.ts";\n*{box-sizing:border-box}\nbody{margin:0;font-family:Arial,sans-serif;background:' + layout["background"] + '}\n'
+    files["src/styles.css"] = '@import "tailwindcss/theme.css" layer(theme);\n@import "tailwindcss/utilities.css" layer(utilities);\n@source "./classes.ts";\n*{box-sizing:border-box}\n.sw-group,.sw-group>li{display:contents}\nh1,h2,h3,p{margin:0}\na{text-decoration:none}\nbody{margin:0;font-family:Arial,sans-serif;background:' + layout["background"] + '}\n' + (
+        ':root{color-scheme:light dark}\n@media (prefers-color-scheme: dark){body{background:' + dark['page'] + '}}\n' if dark else '')
     files["vite.config.ts"] = 'import {defineConfig} from "vite";\nimport tailwindcss from "@tailwindcss/vite";\nexport default defineConfig({plugins:[tailwindcss()]});\n'
     package = json.loads(files["package.json"])
     package["name"] = "screenweave-tailwind-export"

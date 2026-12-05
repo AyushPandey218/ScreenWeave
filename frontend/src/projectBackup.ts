@@ -1,4 +1,4 @@
-import {FONT_FAMILIES, FONT_WEIGHTS, type Element, type FontFamily, type FontWeight, type Layout} from './types';
+import {FONT_FAMILIES, FONT_WEIGHTS, TEXT_TAGS, type Element, type FontFamily, type FontWeight, type Layout, type TextTag} from './types';
 import type {Project} from './projects';
 
 const MAX_BYTES = 25 * 1024 * 1024;
@@ -38,7 +38,7 @@ function layout(value: unknown): Layout {
       check(typeof e[key] === 'string' && (key === 'text' ? e[key].length <= 10000 : idPattern.test(e[key])), 'Invalid element text or parent.');
       item[key] = e[key];
     }
-    for (const key of ['background','border','color'] as const) if (e[key] != null) item[key] = color(e[key]);
+    for (const key of ['background','border','color','dark_background','dark_border','dark_color'] as const) if (e[key] != null) item[key] = color(e[key]);
     if (e.radius != null) item.radius = number(e.radius,0,5000);
     if (e.border_width != null) item.border_width = number(e.border_width,0,50);
     if (e.font_size != null) item.font_size = number(e.font_size,1,500);
@@ -47,6 +47,7 @@ function layout(value: unknown): Layout {
     if (e.line_height != null) item.line_height=number(e.line_height,.5,3);
     if (e.text_align != null) {check(e.text_align==='left'||e.text_align==='center'||e.text_align==='right','Invalid text alignment.');item.text_align=e.text_align;}
     if (e.wrap != null) {check(typeof e.wrap==='boolean','Invalid text wrapping.');item.wrap=e.wrap;}
+    if (e.tag != null) {check((TEXT_TAGS as readonly unknown[]).includes(e.tag),'Invalid text tag.');item.tag=e.tag as TextTag;}
     if (e.placeholder != null) {check(typeof e.placeholder==='string'&&e.placeholder.length<=500,'Invalid placeholder.');item.placeholder=e.placeholder;}
     if (e.confidence != null) item.confidence = number(e.confidence,0,1);
     if (e.geometry != null) {
@@ -62,7 +63,10 @@ function layout(value: unknown): Layout {
   const limitations = data.limitations ?? [];
   check(Array.isArray(limitations) && limitations.length <= 20 && limitations.every(v => typeof v === 'string' && v.length <= 2000), 'Invalid layout notes.');
   check(data.responsive==null||typeof data.responsive==='boolean','Invalid responsive setting.');
+  check(data.dark_mode==null||typeof data.dark_mode==='boolean','Invalid dark mode setting.');
   const result: Layout = {version:1, responsive:data.responsive===true, viewport:{width,height}, background:color(data.background), elements, limitations};
+  if (data.dark_mode===true) result.dark_mode=true;
+  if (data.dark_background!=null) result.dark_background=color(data.dark_background);
   check(new TextEncoder().encode(JSON.stringify(result)).length <= 12 * 1024 * 1024, 'This layout is too large to render.');
   return result;
 }

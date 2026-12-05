@@ -26,6 +26,12 @@ class Element(BaseModel):
     parent_id: str | None = None
     src: str | None = Field(default=None, max_length=1_500_000, pattern=r'^data:image/(png|jpeg);base64,[A-Za-z0-9+/=]+$')
     placeholder: str | None = Field(default=None, max_length=500)
+    # Text only: how the export marks it up (heading level, paragraph, link or plain).
+    tag: Literal['h1', 'h2', 'h3', 'p', 'a', 'div'] | None = None
+    # Dark scheme colours chosen by the user; unset means worked out from the light colours.
+    dark_background: str | None = Field(default=None, pattern=r'^#[0-9a-fA-F]{6}$')
+    dark_border: str | None = Field(default=None, pattern=r'^#[0-9a-fA-F]{6}$')
+    dark_color: str | None = Field(default=None, pattern=r'^#[0-9a-fA-F]{6}$')
     confidence: float | None = Field(default=None, ge=0, le=1, allow_inf_nan=False)
 
 class Viewport(BaseModel):
@@ -38,6 +44,9 @@ class Layout(BaseModel):
     version: Literal[1] = 1
     viewport: Viewport
     background: str = Field(pattern=r'^#[0-9a-fA-F]{6}$')
+    # Exports add a dark colour scheme that follows the visitor's system setting.
+    dark_mode: bool = False
+    dark_background: str | None = Field(default=None, pattern=r'^#[0-9a-fA-F]{6}$')
     elements: list[Element] = Field(max_length=500)
     limitations: list[str] = Field(default_factory=list, max_length=20)
 

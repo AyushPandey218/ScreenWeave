@@ -49,8 +49,9 @@ function page(r) {
   // Large screens get small text, the case where OCR downscaling loses words.
   const small = viewport.width >= 1600;
   const narrow = viewport.width < 600;
-  const text = (s, size, weight = 400, color = t.ink) =>
-    `<div data-sw="text" style="font-size:${small ? Math.max(11, Math.round(size * .7)) : size}px;font-weight:${weight};color:${color};white-space:nowrap">${s}</div>`;
+  // `tag` is the markup a person would choose (h1, h2, h3, p, a or div); it does not change the page.
+  const text = (s, size, weight = 400, color = t.ink, tag = 'div') =>
+    `<div data-sw="text" data-tag="${tag}" style="font-size:${small ? Math.max(11, Math.round(size * .7)) : size}px;font-weight:${weight};color:${color};white-space:nowrap">${s}</div>`;
   const button = (label, primary = r() < .7) => `<button data-sw="button" style="font:${int(13, 18)}px ${stack};font-weight:${pick([400, heavy()])};padding:${int(8, 14)}px ${int(14, 28)}px;border-radius:${Math.min(radius, 24)}px;border:${primary ? 0 : 1}px solid ${t.line};background:${primary ? t.accent : t.surface};color:${primary ? t.onAccent : t.ink}">${label}</button>`;
   const input = () => `<input data-sw="input" placeholder="${pick(PLACEHOLDERS)}" style="font:${int(14, 16)}px ${stack};padding:${int(10, 14)}px 12px;width:${narrow ? 300 : int(240, 360)}px;border:1px solid ${t.line};border-radius:${Math.min(radius, 12)}px;background:${t.surface};color:${t.ink}">`;
   const card = (inner, faint = r() < .2) => `<div data-sw="container" style="display:flex;flex-direction:column;gap:12px;padding:${int(18, 28)}px;min-height:110px;background:${t.surface};border-radius:${Math.min(radius, 20)}px;${faint ? 'box-shadow:0 1px 4px rgba(0,0,0,.12)' : `border:1px solid ${t.line}`}">${inner}</div>`;
@@ -59,14 +60,14 @@ function page(r) {
 
   const sections = [];
   const builders = [
-    () => `<nav style="display:flex;gap:${int(16, 32)}px;align-items:center">${text(pick(['Acme', 'Northwind', 'Weavely', 'Lumen']), int(18, 24), heavy())}${narrow ? '' : [1, 2, 3].map(() => text(pick(WORDS), int(13, 15), 400, t.muted)).join('')}</nav>`,
-    () => `<section style="display:flex;flex-direction:column;gap:14px;align-items:flex-start">${text(pick(['Build something useful', 'Work better, together', 'Ship your next idea']), narrow ? int(24, 30) : int(32, 44), heavy())}${text(pick(SENTENCES), int(14, 18), 400, t.muted)}<div style="display:flex;gap:12px">${button(pick(WORDS), true)}${narrow ? '' : button(pick(WORDS), false)}</div></section>`,
-    () => card(`${text(pick(['Welcome back', 'Create account', 'Sign in']), int(20, 26), heavy())}${input()}${input()}${button(pick(['Sign in', 'Continue', 'Create account']), true)}`),
+    () => `<nav style="display:flex;gap:${int(16, 32)}px;align-items:center">${text(pick(['Acme', 'Northwind', 'Weavely', 'Lumen']), int(18, 24), heavy())}${narrow ? '' : [1, 2, 3].map(() => text(pick(WORDS), int(13, 15), 400, t.muted, 'a')).join('')}</nav>`,
+    () => `<section style="display:flex;flex-direction:column;gap:14px;align-items:flex-start">${text(pick(['Build something useful', 'Work better, together', 'Ship your next idea']), narrow ? int(24, 30) : int(32, 44), heavy(), t.ink, 'h1')}${text(pick(SENTENCES), int(14, 18), 400, t.muted, 'p')}<div style="display:flex;gap:12px">${button(pick(WORDS), true)}${narrow ? '' : button(pick(WORDS), false)}</div></section>`,
+    () => card(`${text(pick(['Welcome back', 'Create account', 'Sign in']), int(20, 26), heavy(), t.ink, 'h2')}${input()}${input()}${button(pick(['Sign in', 'Continue', 'Create account']), true)}`),
     () => `<div style="display:flex;gap:16px;flex-wrap:wrap">${Array.from({length: narrow ? 1 : int(2, 3)}, () => card(`${text(pick(['Starter', 'Pro', 'Business', 'Revenue', 'Orders', 'Customers']), int(14, 16), heavy(), t.muted)}${text(pick(['$12', '$49', '1,284', '98%', '$3.2k', '312']), int(26, 36), heavy())}${r() < .5 ? button(pick(['Choose plan', 'View report', 'Upgrade']), r() < .5) : ''}`)).join('')}</div>`,
-    () => `<div style="display:flex;gap:16px;align-items:center">${photo(narrow ? 140 : int(180, 300), int(110, 170))}<div style="display:flex;flex-direction:column;gap:8px">${text(pick(['Explore the collection', 'Meet the maker', 'Everyday objects']), int(18, 22), heavy())}${text(pick(SENTENCES.slice(0, 4)).slice(0, narrow ? 24 : 60), int(13, 15), 400, t.muted)}${r() < .5 ? chip(pick(['New', 'Popular', 'Sale'])) : ''}</div></div>`,
+    () => `<div style="display:flex;gap:16px;align-items:center">${photo(narrow ? 140 : int(180, 300), int(110, 170))}<div style="display:flex;flex-direction:column;gap:8px">${text(pick(['Explore the collection', 'Meet the maker', 'Everyday objects']), int(18, 22), heavy(), t.ink, 'h3')}${text(pick(SENTENCES.slice(0, 4)).slice(0, narrow ? 24 : 60), int(13, 15), 400, t.muted, 'p')}${r() < .5 ? chip(pick(['New', 'Popular', 'Sale'])) : ''}</div></div>`,
     () => `<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">${input()}${button(pick(['Search', 'Subscribe', 'Go']), true)}</div>`,
     // A wrapped paragraph is one text element, however many lines it takes.
-    () => `<p data-sw="text" style="margin:0;max-width:${narrow ? 340 : int(380, 520)}px;font-size:${small ? int(11, 13) : int(14, 17)}px;line-height:${pick([1.4, 1.5, 1.6])};color:${t.muted}">${pick(SENTENCES)} ${pick(SENTENCES)} ${pick(SENTENCES)}</p>`,
+    () => `<p data-sw="text" data-tag="p" style="margin:0;max-width:${narrow ? 340 : int(380, 520)}px;font-size:${small ? int(11, 13) : int(14, 17)}px;line-height:${pick([1.4, 1.5, 1.6])};color:${t.muted}">${pick(SENTENCES)} ${pick(SENTENCES)} ${pick(SENTENCES)}</p>`,
   ];
   const n = narrow ? int(2, 3) : int(2, 4);
   for (let i = 0; i < n; i++) sections.push(pick(builders)());
@@ -118,6 +119,7 @@ function page(r) {
             font_size: parseFloat(cs.fontSize), font_weight: Number(cs.fontWeight),
             color: hex(cs.color), background: hex(cs.backgroundColor)};
           if (type === 'input') item.placeholder = el.placeholder;
+          if (type === 'text') item.tag = el.dataset.tag || 'div';
           return item;
         }).filter(e => e.width > 0 && e.height > 0 && e.y < innerHeight && e.x < innerWidth);
       });

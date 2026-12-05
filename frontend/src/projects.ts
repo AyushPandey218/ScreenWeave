@@ -1,6 +1,6 @@
-import type { Layout } from './types';
+import type {DarkColours, Layout} from './types';
 export type Project = { exampleId?: string; id: string; name: string; source: string; layout: Layout; original: Layout; updatedAt: number };
-export type Result = { layout: Layout; html: string; css: string; exports: { html?: string; react?: string; tailwind?: string } };
+export type Result = { layout: Layout; html: string; css: string; exports: Partial<Record<'html' | 'react' | 'tailwind' | 'vue' | 'svelte' | 'next', string>>; files?: Record<string, string>; dark?: DarkColours };
 async function transact<T>(mode: IDBTransactionMode, run: (s: IDBObjectStore) => IDBRequest<T>): Promise<T> {
   const db = await new Promise<IDBDatabase>((resolve,reject) => {
     const r = indexedDB.open('screenweave-projects',1);

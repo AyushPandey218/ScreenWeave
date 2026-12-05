@@ -6,10 +6,14 @@ import type {Layout} from './types';
 
 type Props = {source:string; layout:Layout; scale:number; artboard:HTMLDivElement|null; onApply:(region:Region,layout:Layout)=>void;
   /** When given, the parent opens the tool (e.g. from a toolbar) and no toggle button is shown. */
-  open?:boolean; onClose?:()=>void};
-export default function RegionReconstruction({source,layout,scale,artboard,onApply,open:controlled,onClose}:Props) {
+  open?:boolean; onClose?:()=>void;
+  /** Start with this area selected; with autoStart, detect it straight away (right-click → Detect again). */
+  initialRegion?:Region; autoStart?:boolean};
+export default function RegionReconstruction({source,layout,scale,artboard,onApply,open:controlled,onClose,initialRegion,autoStart}:Props) {
   const [ownOpen,setOpen]=useState(false),open=controlled??ownOpen,[busy,setBusy]=useState(false),[error,setError]=useState('');
-  const [region,setRegion]=useState<Region>({x:0,y:0,width:Math.min(200,layout.viewport.width),height:Math.min(200,layout.viewport.height)});
+  const [region,setRegion]=useState<Region>(initialRegion??{x:0,y:0,width:Math.min(200,layout.viewport.width),height:Math.min(200,layout.viewport.height)});
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(()=>{if(autoStart)void reconstruct();},[]);
   const [result,setResult]=useState<Result|null>(null);
   const controller=useRef<AbortController|null>(null),start=useRef<{x:number;y:number}|null>(null);
   useEffect(()=>()=>{controller.current?.abort();controller.current=null;},[]);
@@ -56,7 +60,7 @@ export default function RegionReconstruction({source,layout,scale,artboard,onApp
     }catch(e){if(controller.current===c)setError(c.signal.aborted?'Request cancelled or timed out. Your edits are unchanged.':e instanceof Error?e.message:'Region reconstruction failed.');}
     finally{clearTimeout(timeout);if(controller.current===c)setBusy(false);}
   }
-  const preview=result?.html.replace('<link rel="stylesheet" href="styles.css">',`<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src data:; form-action 'none'"><style>${result.css}</style>`);
+  const preview=result?.html.replace('<link rel="stylesheet" href="styles.css">',`<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src data:; form-action 'none'"><style>${result.css}\nbody{background:transparent}</style>`);
   const count=layout.elements.filter(e=>inside(e,region)).length;
   return <div className="region-tools">
     {controlled===undefined&&<button aria-expanded={open} onClick={()=>open?close():setOpen(true)}>Reconstruct region</button>}

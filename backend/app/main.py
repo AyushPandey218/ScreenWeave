@@ -4,7 +4,6 @@ import asyncio
 import base64
 import io
 import os
-import tempfile
 import threading
 import time
 from pathlib import Path
@@ -83,39 +82,50 @@ def process_image(payload: bytes) -> dict:
     return package_layout(validated(reconstruct(payload)))
 
 
-def package_layout(layout: dict, include_exports: bool = True) -> dict:
+EXPORTS = ('html', 'react', 'tailwind', 'vue', 'svelte', 'next')
+
+
+def export_files(kind: str, layout: dict, document: str, css: str) -> dict:
+    """Every file of one export, keyed by its path in the project."""
+    from react_export import react_files
+    from framework_export import FRAMEWORKS, project_files
+    if kind == 'html':
+        return {'index.html': document, 'styles.css': css}
+    if kind in FRAMEWORKS:
+        return project_files(kind, layout, css)
+    return react_files(layout, css, tailwind=kind == 'tailwind')
+
+
+def package_layout(layout: dict, include_exports: bool = True, only: str | None = None, as_files: bool = False) -> dict:
+    """Page HTML/CSS plus code exports: zipped, every kind or just `only`; or, with `as_files`, one kind as plain files."""
     from reconstruct import export
-    from react_export import write_react_project
+
+    from app.darkmode import dark_colours
 
     document, css = export(layout)
     if not include_exports:
         # Live editor previews only need the page; zip files are built when the user exports.
-        return {"layout": layout, "html": document, "css": css, "exports": {}}
-    html_zip = io.BytesIO()
-    with ZipFile(html_zip, "w", ZIP_DEFLATED) as archive:
-        archive.writestr("index.html", document)
-        archive.writestr("styles.css", css)
-    with tempfile.TemporaryDirectory(prefix="screenweave-") as temporary:
-        folder = Path(temporary) / "react"
-        write_react_project(layout, css, folder)
-        react_zip = (Path(temporary) / "react.zip").read_bytes()
-        write_react_project(layout, css, Path(temporary) / "tailwind", tailwind=True)
-        tailwind_zip = (Path(temporary) / "tailwind.zip").read_bytes()
-    return {
-        "layout": layout,
-        "html": document,
-        "css": css,
-        "exports": {
-            "html": base64.b64encode(html_zip.getvalue()).decode("ascii"),
-            "react": base64.b64encode(react_zip).decode("ascii"),
-            "tailwind": base64.b64encode(tailwind_zip).decode("ascii"),
-        },
-    }
+        # The editor shows the worked-out dark colours, so the user can see and override them.
+        return {"layout": layout, "html": document, "css": css, "exports": {},
+                **({"dark": dark_colours(layout)} if layout.get("dark_mode") else {})}
+    if as_files:
+        # For opening the project in an online editor such as StackBlitz.
+        return {"layout": layout, "html": document, "css": css, "files": export_files(only or 'react', layout, document, css)}
+    exports = {}
+    for kind in (only,) if only else EXPORTS:
+        archive_bytes = io.BytesIO()
+        with ZipFile(archive_bytes, "w", ZIP_DEFLATED) as archive:
+            for name, content in sorted(export_files(kind, layout, document, css).items()):
+                archive.writestr(name, content)
+        exports[kind] = base64.b64encode(archive_bytes.getvalue()).decode("ascii")
+    return {"layout": layout, "html": document, "css": css, "exports": exports}
 
 
 @app.post('/render')
-async def render_layout(request: Request, exports: bool = True) -> dict:
+async def render_layout(request: Request, exports: bool = True, only: str | None = None, files: bool = False) -> dict:
     from pydantic import ValidationError
+    if only is not None and only not in EXPORTS:
+        raise HTTPException(422, 'Unknown export type.')
     payload = bytearray()
     async for chunk in request.stream():
         if len(payload) + len(chunk) > RENDER_MAX_BYTES:
@@ -126,7 +136,7 @@ async def render_layout(request: Request, exports: bool = True) -> dict:
     except ValidationError as exc:
         raise HTTPException(422, 'Invalid layout properties. Check sizes, colors, and element IDs.') from exc
     async with render_slots:
-        return await run_in_threadpool(package_layout, layout, exports)
+        return await run_in_threadpool(package_layout, layout, exports, only, files)
 
 
 @app.post("/reconstruct")

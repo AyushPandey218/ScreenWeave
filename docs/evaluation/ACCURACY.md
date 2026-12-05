@@ -180,6 +180,24 @@ Two variants were measured and rejected: tuning the font size to each word's wid
 worse, because a near-miss font then also gets a wrong size), and computing metrics at 100 px and scaling
 (letter offset 0.70 px instead of 0.62, because browsers round small text per size).
 
+
+## Semantic markup (code output 1)
+
+Each text box was exported as a positioned `<div>`. Exports now choose a tag for it: `h1`-`h3` for
+headings (short, wordy text clearly larger or bolder than body text; `h1` only for one stand-out
+title), `p` for sentences and wrapping text, `a` for menu links (three or more short labels on one line
+with even gaps, wrapped in `<nav><ul><li>`), and `<ul><li>` for rows or columns of three or more matching
+cards. Wrappers use `display: contents`, so positions are unchanged (rendered pixel error stays 2.37).
+Images get their text as `alt`. The editor's **Role in the code** setting overrides the guess.
+
+The set's pages now label each text with its intended tag (`data-tag`):
+
+| Measure | Before | After |
+|---|---|---|
+| Text tag correct (h1-h3, p, a, div) | 0.42 (all `div`) | **0.80** |
+| Headings precision / recall | 0 / 0 | **0.84 / 0.90** |
+| Overall F1 (box + type) | 0.978 | 0.978 |
+
 ## Reproduce
 
 From the repository root, with the OCR environment active and Playwright installed:

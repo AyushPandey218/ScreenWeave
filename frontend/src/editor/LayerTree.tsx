@@ -4,8 +4,10 @@ import {layerName, layerTree, needsReview, TYPE_LABELS} from './model';
 
 const ICONS: Record<string, string> = {text: 'T', button: '▣', input: '▭', container: '▢', image: '▧'};
 
-export default function LayerTree({layout, selected, onSelect, source}: {
+export default function LayerTree({layout, selected, onSelect, onMenu, source}: {
   layout: Layout; selected: string; onSelect: (id: string) => void; source: string;
+  /** Opens the layer's right-click menu at a screen position. */
+  onMenu?: (id: string, x: number, y: number) => void;
 }) {
   const [query, setQuery] = useState('');
   const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set());
@@ -36,7 +38,9 @@ export default function LayerTree({layout, selected, onSelect, source}: {
         {childCount > 0
           ? <button className="sw-twisty" aria-label={(collapsed.has(e.id) ? 'Expand ' : 'Collapse ') + layerName(e)} aria-expanded={!collapsed.has(e.id)} onClick={() => toggle(e.id)}>{collapsed.has(e.id) ? '▸' : '▾'}</button>
           : <span className="sw-twisty-space"/>}
-        <button className={'sw-layer' + (selected === e.id ? ' active' : '')} aria-current={selected === e.id} onClick={() => onSelect(e.id)}>
+        <button className={'sw-layer' + (selected === e.id ? ' active' : '')} aria-current={selected === e.id} onClick={() => onSelect(e.id)}
+          aria-haspopup="menu" onContextMenu={ev => { if (!onMenu) return; ev.preventDefault(); onMenu(e.id, ev.clientX, ev.clientY); }}
+          onKeyDown={ev => { if (onMenu && (ev.key === 'ContextMenu' || (ev.shiftKey && ev.key === 'F10'))) { ev.preventDefault(); const box = ev.currentTarget.getBoundingClientRect(); onMenu(e.id, box.left + 24, box.bottom); } }}>
           <span className="sw-layer-icon" aria-hidden="true">{ICONS[e.type] ?? '▢'}</span>
           <span className="sw-layer-name">{layerName(e)}</span>
           {needsReview(e) && <span className="sw-review-dot" title="Needs a check" aria-label="Needs a check"/>}

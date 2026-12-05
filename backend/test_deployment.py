@@ -35,4 +35,4 @@ print(json.dumps(sorted(package_layout(layout)['exports'])))
             result = subprocess.run([sys.executable, '-I', '-c', code], cwd=root,
                                     capture_output=True, text=True, timeout=60)
             self.assertEqual(result.returncode, 0, result.stderr)
-            self.assertEqual(json.loads(result.stdout), ['html', 'react', 'tailwind'])
+            self.assertEqual(json.loads(result.stdout), ['html', 'next', 'react', 'svelte', 'tailwind', 'vue'])

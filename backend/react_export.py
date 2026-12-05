@@ -6,7 +6,8 @@ from zipfile import ZIP_DEFLATED, ZipFile
 from app.fonts import google_fonts_link
 
 
-def write_react_project(layout: dict, css: str, output: Path, tailwind: bool = False) -> None:
+def react_files(layout: dict, css: str, tailwind: bool = False) -> dict:
+    """Every file of the React (or React + Tailwind) project, keyed by path."""
     files = {
         "package.json": json.dumps({
             "name": "screenweave-export", "version": "0.1.0", "private": True,
@@ -31,7 +32,7 @@ type Element = {
 export function ReconstructedElement({ element }: { element: Element }) {
   switch (element.type) {
     case "image":
-      return <img id={element.id} src={element.src} alt="Reconstructed graphic" />;
+      return <img id={element.id} src={element.src} alt={element.text ?? ""} />;
     case "input":
       return <input id={element.id} placeholder={element.placeholder} aria-label={element.placeholder || "Input"} autoComplete="off" />;
     case "button":
@@ -59,6 +60,11 @@ export default function App() {
         apply_tailwind(layout, files)
     from app.components import componentize
     componentize(layout, files, tailwind)
+    return files
+
+
+def write_react_project(layout: dict, css: str, output: Path, tailwind: bool = False) -> None:
+    files = react_files(layout, css, tailwind)
     output.mkdir(parents=True, exist_ok=True)
     for name, content in files.items():
         path = output / name

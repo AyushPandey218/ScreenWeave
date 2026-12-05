@@ -15,6 +15,8 @@ from app.baseline import inspect_image
 from app.ocr import get_engine, read_text
 from app.paragraphs import merge_lines
 from app.fonts import css_stack, google_fonts_link
+from app.semantics import structure
+from app.darkmode import dark_css
 from app.shapes import detect_shapes
 from app.typography import place_text, text_style
 from react_export import write_react_project
@@ -188,32 +190,50 @@ def reconstruct(payload):
 
 def export(layout):
     rules = ["*{box-sizing:border-box}", f"body{{margin:0;background:{layout['background']};font-family:Arial,sans-serif}}", f".page{{position:relative;width:{layout['viewport']['width']}px;height:{layout['viewport']['height']}px}}"]
-    markup = []
+    tags, nodes = structure(layout)
+    markup = {}
     for e in layout["elements"]:
         identity = e["id"]
         font = css_stack(e.get('font_family'))
         rules.append(f"#{identity}{{position:absolute;left:{e['x']}px;top:{e['y']}px;width:{e['width']}px;height:{e['height']}px;}}")
         if e["type"] == "image":
-            markup.append(f'<img id="{identity}" src="{html.escape(e["src"], quote=True)}" alt="Reconstructed graphic">')
+            markup[identity] = f'<img id="{identity}" src="{html.escape(e["src"], quote=True)}" alt="{html.escape(e.get("text") or "", quote=True)}">'
         elif e["type"] == "text":
             rules.append(f"#{identity}{{font-family:{font};font-size:{e.get('font_size', round(e['height']*0.95))}px;line-height:{e.get('line_height', 1)};font-weight:{e.get('font_weight', 400)};text-align:{e.get('text_align', 'left')};white-space:{'pre-wrap' if e.get('wrap') else 'nowrap'};overflow-wrap:{'anywhere' if e.get('wrap') else 'normal'};color:{e.get('color', '#172554')}}}")
-            markup.append(f'<div id="{identity}">{html.escape(e["text"])}</div>')
+            tag = tags.get(identity, "div")
+            # Headings and paragraphs carry browser margins; positions come from the layout instead.
+            rules.append(f"#{identity}{{margin:0;text-decoration:none}}")
+            if tag == "a":
+                markup[identity] = f'<a id="{identity}" href="#">{html.escape(e["text"])}</a>'
+            else:
+                markup[identity] = f'<{tag} id="{identity}">{html.escape(e["text"])}</{tag}>'
         else:
             radius = "50%" if e.get("geometry") == "ellipse" else f"{e['radius']}px"
             rules.append(f"#{identity}{{background:{e['background']};border:{e.get('border_width', 1)}px solid {e['border']};border-radius:{radius};padding:0}}")
             if e["type"] == "button":
                 rules.append(f"#{identity}{{color:{e.get('color', '#ffffff')};font:{e.get('font_size', 20)}px {font};font-weight:{e.get('font_weight', 400)};line-height:{e.get('line_height', 'normal')};text-align:{e.get('text_align', 'center')};white-space:{'pre-wrap' if e.get('wrap') else 'normal'}}}")
-                markup.append(f'<button type="button" id="{identity}">{html.escape(e.get("text", ""))}</button>')
+                markup[identity] = f'<button type="button" id="{identity}">{html.escape(e.get("text", ""))}</button>'
             elif e["type"] == "input":
                 placeholder = e.get("placeholder")
                 rules.append(f"#{identity}{{font:{e.get('font_size', 16)}px {font};color:{e.get('color', '#172554')};padding:0 12px}}")
                 if placeholder:
                     rules.append(f"#{identity}::placeholder{{color:{e.get('color', '#64748b')};opacity:1}}")
-                    markup.append(f'<input id="{identity}" placeholder="{html.escape(placeholder, quote=True)}" aria-label="{html.escape(placeholder, quote=True)}" autocomplete="off">')
+                    markup[identity] = f'<input id="{identity}" placeholder="{html.escape(placeholder, quote=True)}" aria-label="{html.escape(placeholder, quote=True)}" autocomplete="off">'
                 else:
-                    markup.append(f'<input id="{identity}" aria-label="Input" autocomplete="off">')
+                    markup[identity] = f'<input id="{identity}" aria-label="Input" autocomplete="off">'
             else:
-                markup.append(f'<div id="{identity}" aria-hidden="true"></div>')
+                markup[identity] = f'<div id="{identity}" aria-hidden="true"></div>'
+    rules.append(".sw-group,.sw-group>li{display:contents}")
+    if layout.get("dark_mode"):
+        rules.append(dark_css(layout))
+    body = []
+    for node in nodes:
+        if "id" in node:
+            body.append(markup[node["id"]])
+            continue
+        items = "".join("<li>" + "".join(markup[i] for i in item) + "</li>" for item in node["items"])
+        body.append(f'<nav class="sw-group" aria-label="Main"><ul class="sw-group">{items}</ul></nav>' if node["group"] == "nav" else f'<ul class="sw-group">{items}</ul>')
+    markup = body
     document = '<!doctype html>\n<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ScreenWeave reconstruction</title>' + google_fonts_link(layout) + '<link rel="stylesheet" href="styles.css"></head><body><main class="page">' + "\n".join(markup) + '</main></body></html>'
     return document, "\n".join(rules)
 

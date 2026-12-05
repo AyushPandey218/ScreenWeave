@@ -41,7 +41,8 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         result = response.json()
         self.assertEqual(sum(e['type'] == 'input' for e in result['layout']['elements']), 2)
-        for key, expected in [('html', 'index.html'), ('react', 'src/App.tsx'), ('tailwind', 'src/classes.ts')]:
+        for key, expected in [('html', 'index.html'), ('react', 'src/App.tsx'), ('tailwind', 'src/classes.ts'),
+                                 ('vue', 'src/App.vue'), ('svelte', 'src/App.svelte'), ('next', 'src/app/page.tsx')]:
             with ZipFile(io.BytesIO(base64.b64decode(result['exports'][key]))) as archive:
                 self.assertIn(expected, archive.namelist())
         self.assertFalse(job_lock.locked())
@@ -64,6 +65,23 @@ class ApiTests(unittest.TestCase):
                 if key == 'react':
                     data = json.loads(archive.read('src/layout.json'))
                     self.assertEqual(next(e['text'] for e in data['elements'] if e['type'] == 'button'), '<Start & go>')
+
+    def test_single_export_and_frameworks_share_css(self):
+        layout = json.loads((Path(__file__).resolve().parents[1] / 'tests/fixtures/rounded-layout.json').read_text())
+        response = self.client.post('/render?only=svelte', json=layout)
+        self.assertEqual(response.status_code, 200)
+        result = response.json()
+        self.assertEqual(list(result['exports']), ['svelte'])
+        self.assertEqual(self.client.post('/render?only=flash', json=layout).status_code, 422)
+        files = self.client.post('/render?files=true&only=vue', json=layout).json()['files']
+        self.assertIn('src/App.vue', files)
+        self.assertEqual(files['src/styles.css'], result['css'])
+        for kind in ('vue', 'svelte', 'next'):
+            exports = self.client.post(f'/render?only={kind}', json=layout).json()['exports']
+            with ZipFile(io.BytesIO(base64.b64decode(exports[kind]))) as archive:
+                self.assertEqual(archive.read('src/styles.css').decode(), result['css'])
+                self.assertIn('src/layout.json', archive.namelist())
+                self.assertIn('src/structure.json', archive.namelist())
 
     def test_typography_export_fields(self):
         fixture = Path(__file__).resolve().parents[1] / 'tests/fixtures/rounded-layout.json'

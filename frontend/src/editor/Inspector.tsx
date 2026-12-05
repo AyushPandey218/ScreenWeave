@@ -1,5 +1,5 @@
 import type {ReactNode} from 'react';
-import {FONT_FAMILIES, FONT_WEIGHTS, type Element, type FontFamily, type FontWeight, type Layout} from '../types';
+import {FONT_FAMILIES, FONT_WEIGHTS, type Element, type FontFamily, type FontWeight, type Layout, type TextTag} from '../types';
 
 const WEIGHT_NAMES: Record<number, string> = {400: 'Regular', 500: 'Medium', 600: 'Semibold', 700: 'Bold'};
 const FAMILY_NAMES: Record<string, string> = {'sans-serif': 'Sans serif (Arial)', serif: 'Serif (Times)', monospace: 'Monospace (Courier)'};
@@ -8,8 +8,22 @@ import {descendants, palette, similarTo, TYPE_LABELS} from './model';
 type Props = {
   layout: Layout; element: Element; onChange: (patch: Partial<Element>) => void;
   onApplyToSimilar: (ids: string[]) => void; onRetype: (type: string) => void;
+  /** Dark scheme colours for this element, when the page has a dark mode version. */
+  dark?: {background?: string; border?: string; color?: string};
   children?: ReactNode;
 };
+
+/** A dark scheme colour: shows the worked-out value; picking one overrides it until reset. */
+function DarkColourField({label, value, custom, onChange}: {label: string; value: string; custom: boolean; onChange: (c: string | null) => void}) {
+  return <div className="sw-field sw-dark-field">
+    <span>{label}</span>
+    <div className="sw-swatches">
+      <input type="color" aria-label={'Dark ' + label.toLowerCase()} value={value} onChange={e => onChange(e.target.value)}/>
+      <code>{value.toUpperCase()}</code>
+      {custom ? <button className="sw-link" onClick={() => onChange(null)}>Use automatic</button> : <span className="sw-muted">Automatic</span>}
+    </div>
+  </div>;
+}
 
 function NumberField({label, value, min = 0, max = 10000, step = 1, onChange}: {
   label: string; value: number; min?: number; max?: number; step?: number; onChange: (n: number) => void;
@@ -32,7 +46,7 @@ function ColorField({label, value, swatches, onChange}: {label: string; value: s
   </div>;
 }
 
-export function StyleTab({layout, element: e, onChange, onApplyToSimilar, onRetype, children}: Props) {
+export function StyleTab({layout, element: e, onChange, onApplyToSimilar, onRetype, dark, children}: Props) {
   const swatches = palette(layout);
   const similar = similarTo(layout, e);
   const hasText = e.type === 'text' || e.type === 'button';
@@ -45,6 +59,13 @@ export function StyleTab({layout, element: e, onChange, onApplyToSimilar, onRety
       </select>
     </label>
 
+    {e.type === 'text' && <label className="sw-field">Role in the code
+      <select aria-label="Text role" value={e.tag ?? ''} onChange={ev => onChange({tag: (ev.target.value || null) as TextTag | null})}>
+        <option value="">Automatic</option>
+        <option value="h1">Heading 1</option><option value="h2">Heading 2</option><option value="h3">Heading 3</option>
+        <option value="p">Paragraph</option><option value="a">Link</option><option value="div">Plain text</option>
+      </select>
+    </label>}
     {hasText && <label className="sw-field">{e.type === 'button' ? 'Label' : 'Text'}
       <textarea rows={e.type === 'text' ? 3 : 1} aria-label="Element text" maxLength={10000} value={e.text ?? ''} onChange={ev => onChange({text: ev.target.value})}/>
     </label>}
@@ -84,6 +105,13 @@ export function StyleTab({layout, element: e, onChange, onApplyToSimilar, onRety
         <label className="sw-check"><input type="checkbox" aria-label="Wrap text" checked={e.wrap ?? false} onChange={ev => onChange({wrap: ev.target.checked})}/>Wrap</label>
       </div>}
     </>}
+
+    {layout.dark_mode && e.type !== 'image' && dark && <div className="sw-card sw-dark">
+      <strong>Dark mode colours</strong>
+      {hasBox && dark.background && <DarkColourField label="Fill" value={dark.background} custom={!!e.dark_background} onChange={c => onChange({dark_background: c})}/>}
+      {hasBox && dark.border && <DarkColourField label="Border" value={dark.border} custom={!!e.dark_border} onChange={c => onChange({dark_border: c})}/>}
+      {dark.color && <DarkColourField label="Text colour" value={dark.color} custom={!!e.dark_color} onChange={c => onChange({dark_color: c})}/>}
+    </div>}
 
     {e.type === 'image' && <p className="sw-muted">This graphic is an embedded image. Move or resize it on the canvas, or pull its text out below.</p>}
     {children}

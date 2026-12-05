@@ -32,7 +32,7 @@
     </td>
     <td width="42%" valign="middle">
       <h2>From pixels<br>to editable code.</h2>
-      <p>🧩 Text, controls, cards and images found for you<br>✏️ A visual editor to fix the details<br>📦 HTML/CSS, React or React + Tailwind out</p>
+      <p>🧩 Text, controls, cards and images found for you<br>✏️ A visual editor to fix the details<br>📦 HTML/CSS, React, Tailwind, Vue, Svelte or Next.js out</p>
     </td>
   </tr>
 </table>
@@ -67,7 +67,7 @@
   <tr>
     <td valign="top">
       <h3>📦 Real code out</h3>
-      Download static HTML/CSS, a React + TypeScript + Vite project, or React + Tailwind. React exports share typed components such as <code>ReconstructedButton</code> and <code>ReconstructedCard</code>.
+      Download static HTML/CSS, a React + TypeScript + Vite project, React + Tailwind, Vue 3, Svelte 5, or a Next.js app that builds to a static site. Tick **Add a dark mode version** and every export also gets dark colours, worked out from yours with readable text, that follow the visitor's system setting. Any of them can also open straight in StackBlitz to run in the browser. Text comes out as headings, paragraphs, menu links and lists where it can be told apart. React exports share typed components such as <code>ReconstructedButton</code> and <code>ReconstructedCard</code>.
     </td>
     <td valign="top">
       <h3>🔒 Your projects stay with you</h3>
@@ -98,7 +98,7 @@ flowchart LR
     D --> E[Typography and component heuristics]
     E --> F[Editable layout JSON]
     F --> G[Visual editor]
-    G --> H[HTML / React / Tailwind]
+    G --> H[HTML / React / Tailwind / Vue / Svelte / Next.js]
     G --> I[Optional text extraction]
     I --> G
 ```
@@ -108,7 +108,7 @@ flowchart LR
 | **Read the text** | RapidOCR (ONNX Runtime, CPU) finds words and their boxes. |
 | **Find the shapes** | OpenCV edges and contours are fitted as rounded rectangles or ellipses; photos and textured areas become image crops. |
 | **Name the parts** | Heuristics decide what each box is: a container holds other boxes, a box with one centred label is a button, and so on. |
-| **Edit** | Everything lands in a versioned layout JSON that the editor changes; `/render` turns it back into all three exports. |
+| **Edit** | Everything lands in a versioned layout JSON that the editor changes; `/render` turns it back into every export (`?only=vue` builds just one; `&files=true` returns its files unzipped). |
 
 ## 📏 Measured results
 
@@ -129,7 +129,7 @@ Most of the improvement comes from keeping textured image regions. Login and rou
 
 1. Open **[screen-weave.vercel.app](https://screen-weave.vercel.app)** — no account needed.
 2. Upload a screenshot (or paste one with Ctrl/⌘+V), or start from one of the [six examples](https://screen-weave.vercel.app/examples).
-3. Fix what it got wrong in the editor, then open **Export** for HTML/CSS, React or React + Tailwind.
+3. Fix what it got wrong in the editor, then open **Export** for HTML/CSS, React, React + Tailwind, Vue, Svelte or Next.js.
 
 Clear, simple screens work best: forms, cards, readable text and visible borders. The free backend can sleep when idle, so the first request may take a little longer.
 

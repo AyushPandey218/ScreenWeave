@@ -6,7 +6,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends libgl1 libglib2
 COPY requirements.txt requirements-ocr.txt ./
 RUN pip install -r requirements-ocr.txt
 COPY app ./app
-COPY reconstruct.py react_export.py tailwind_export.py ./
+COPY reconstruct.py react_export.py tailwind_export.py framework_export.py ./
 # Bundled web fonts (SIL OFL) used to recognise Inter, Roboto, Poppins and others.
 COPY fonts ./fonts
 # Fail the image build if any export dependency is missing.
