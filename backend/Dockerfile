@@ -10,5 +10,5 @@ COPY reconstruct.py react_export.py tailwind_export.py framework_export.py ./
 # Bundled web fonts (SIL OFL) used to recognise Inter, Roboto, Poppins and others.
 COPY fonts ./fonts
 # Fail the image build if any export dependency is missing.
-RUN python -c "from app.main import package_layout; result = package_layout({'version': 1, 'viewport': {'width': 1, 'height': 1}, 'background': '#ffffff', 'elements': [], 'limitations': []}); assert set(result['exports']) == {'html', 'react', 'tailwind'}"
+RUN python -c "from app.main import EXPORTS, package_layout; result = package_layout({'version': 1, 'viewport': {'width': 1, 'height': 1}, 'background': '#ffffff', 'elements': [], 'limitations': []}); assert set(result['exports']) == set(EXPORTS), sorted(result['exports'])"
 CMD ["sh", "-c", "uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000} --workers 1"]
